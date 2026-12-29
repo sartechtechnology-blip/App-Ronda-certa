@@ -31,13 +31,55 @@ function abrirMapa(el,centro){
 }
 const ponto=(p,cor,r=8)=>L.circleMarker([p.lat,p.lng],{radius:r,color:'#fff',weight:2,fillColor:cor,fillOpacity:1});
 function enquadrar(ps){if(ps.length)mapa.fitBounds(ps.map(p=>[p.lat,p.lng]),{padding:[36,36],maxZoom:17})}
+const recado=t=>{const e=$('#msgMapa');if(e)e.textContent=t};
 function escolherPonto(el,ini){
- const m=abrirMapa(el,ini?[ini.lat,ini.lng]:demo?[Demo.centro[0]+.0025,Demo.centro[1]+.0036]:null);let p=ini,mk;
- const por=q=>{p={lat:q.lat,lng:q.lng};mk?mk.setLatLng(q):mk=ponto(p,'#c8322b',11).addTo(m)};if(ini)por(ini);
- m.on('click',e=>por(e.latlng));setTimeout(()=>m.invalidateSize(),50);
- return{get:()=>p,aqui:()=>{if(!navigator.geolocation)return avisar('Toque no mapa para marcar a casa');navigator.geolocation.getCurrentPosition(x=>{const q={lat:x.coords.latitude,lng:x.coords.longitude};por(q);m.setView(q,18)},()=>avisar('Não consegui ler a localização. Toque no mapa.'),{enableHighAccuracy:true,timeout:15000})}};
+ const m=abrirMapa(el,ini?[ini.lat,ini.lng]:demo?[Demo.centro[0]+.0025,Demo.centro[1]+.0036]:[-14.2,-51.9]);if(!ini&&!demo)m.setZoom(4);
+ let p=ini,mk,fonte=ini?'salvo':'';
+ const por=(q,f)=>{p={lat:q.lat,lng:q.lng};fonte=f;if(mk)return mk.setLatLng(q);
+  mk=L.marker(q,{draggable:true,autoPan:true,keyboard:false,icon:L.divIcon({className:'',iconSize:[40,50],iconAnchor:[20,48],html:'<svg width="40" height="50" viewBox="0 0 40 50"><path d="M20 48C8 32 3 26 3 18a17 17 0 0 1 34 0c0 8-5 14-17 30z" fill="#c8322b" stroke="#fff" stroke-width="3"/><circle cx="20" cy="18" r="6" fill="#fff"/></svg>'})}).addTo(m);
+  mk.on('dragend',()=>{por(mk.getLatLng(),'toque');recado('Ponto ajustado.')})};if(ini)por(ini,'salvo');
+ m.on('click',e=>{por(e.latlng,'toque');recado('Ponto ajustado.')});setTimeout(()=>m.invalidateSize(),50);
+ return{get:()=>p,fonte:()=>fonte,
+  // Pede a localização. Se não der, manda a pessoa para o CEP.
+  aqui(){const semGps=()=>{recado('Sem a sua localização. Digite o CEP para achar a rua, ou toque no mapa.');if(!p)$('[name=cep]')?.focus({preventScroll:true})};
+   if(!navigator.geolocation)return semGps();recado('Procurando sua localização…');
+   navigator.geolocation.getCurrentPosition(x=>{if(!el||!$('#'+el)||fonte==='toque')return;const q={lat:x.coords.latitude,lng:x.coords.longitude};m.setView(q,18);
+    if(x.coords.accuracy>60)return recado('Achei só a região. Toque no mapa em frente ao portão.');
+    por(q,'gps');recado('Marquei onde você está agora. Arraste o alfinete até o seu portão. Se não estiver em casa, digite o CEP.')},semGps,{enableHighAccuracy:true,timeout:12000,maximumAge:0})},
+  // CEP e número chegam perto da casa; o ajuste fino é da pessoa.
+  perto(q){if(p&&fonte!=='cep'&&(fonte==='toque'||fonte==='salvo'||dist(p,q)<=300))return recado('Endereço preenchido. Confira se o alfinete está no seu portão.');
+   por(q,'cep');m.setView(q,18);recado('Coloquei o alfinete perto da casa. Arraste até o portão.')}};
 }
-const campoMapa='<div><b>Onde fica a casa</b><p class="suave"><small>Toque no mapa em frente ao portão.</small></p></div><div class="mapa" id="mapaPonto"></div><button type="button" data-a="aqui">Usar minha localização</button>';
+// CEP: ViaCEP dá o endereço e o OpenStreetMap (Nominatim) dá a posição da rua.
+// O Nominatim público é gratuito e limitado a 1 busca por segundo somando todos os usuários:
+// https://operations.osmfoundation.org/policies/nominatim/  Troque por um serviço pago antes de crescer.
+async function buscarCep(cep,num=''){
+ if(demo)return{rua:'Rua das Acácias',bairro:'Jardim Norte',cidade:'Cidade Exemplo',uf:'SP',lat:Demo.centro[0]+.004,lng:Demo.centro[1]+.003};
+ const chaveCep='cep:'+cep+':'+num,salvo=guarda.ler(chaveCep);if(salvo?.lat)return salvo;
+ let v;try{const r=await fetch(`https://viacep.com.br/ws/${cep}/json/`);v=await r.json()}catch{throw Error('Não consegui buscar o CEP. Digite o endereço e toque no mapa.')}
+ if(v.erro)throw Error('CEP não encontrado. Confira os números.');
+ const e={rua:v.logradouro||'',bairro:v.bairro||'',cidade:v.localidade,uf:v.uf};
+ const achar=async o=>{const r=await fetch('https://nominatim.openstreetmap.org/search?'+new URLSearchParams({format:'jsonv2',limit:1,countrycodes:'br',...o}));if(!r.ok)throw 0;const x=(await r.json())[0];return x&&{lat:+x.lat,lng:+x.lon}};
+ try{let q=e.rua?await achar({street:(num+' '+e.rua).trim(),city:e.cidade,state:e.uf}):null;
+  if(!q){if(e.rua)await new Promise(r=>setTimeout(r,1200));q=await achar({q:[e.bairro,e.cidade,e.uf,'Brasil'].filter(Boolean).join(', ')})}
+  if(q)Object.assign(e,q)}catch{}
+ guarda.por(chaveCep,e);return e;
+}
+const campoMapa=(end='',novo=false)=>`<div class="dupla"><label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000"></label><label>Número<input name="num" maxlength="10" ${novo?'required':''}></label></div>
+ <label>Endereço<input name="end" value="${esc(end)}" minlength="3" maxlength="160" required></label>
+ <div><b>Onde fica a casa</b><p class="suave" id="msgMapa" role="status">Digite o CEP ou toque no mapa em frente ao portão.</p></div><div class="mapa" id="mapaPonto"></div><button type="button" data-a="aqui">Usar minha localização</button>`;
+function ligarCep(f){
+ let achado=null,vez=0;const cep=()=>f.cep.value.replace(/\D/g,'').slice(0,8),num=()=>f.num.value.trim();
+ const montar=()=>{if(achado?.rua)f.end.value=`${achado.rua}${num()?', '+num():''} - ${[achado.bairro,achado.cidade].filter(Boolean).join(', ')}`.slice(0,160)};
+ const buscar=()=>{const n=++vez,c=cep();if(c.length<8)return;recado('Buscando o endereço…');
+  buscarCep(c,/^\d+$/.test(num())?num():'').then(e=>{if(n!==vez||!f.isConnected)return;achado=e;montar();
+   if(e.lat)seletor.perto(e);else recado('Não achei a rua no mapa. Aproxime o mapa e toque em frente ao portão.');
+   if(!e.rua){f.end.focus({preventScroll:true});recado('Este CEP vale para a cidade toda. Digite a rua e toque no mapa em frente ao portão.')}},e=>{if(n===vez)recado(e.message)})};
+ f.cep.oninput=()=>{const c=cep();f.cep.value=c.length>5?c.slice(0,5)+'-'+c.slice(5):c;buscar()};
+ // Com o número, procura de novo para chegar mais perto, só ao terminar de digitar.
+ f.num.oninput=montar;f.num.onchange=()=>{if(achado?.rua&&seletor.fonte()==='cep')buscar()};f.end.oninput=()=>achado=null;
+}
+const enderecoDe=f=>{const n=f.num.value.trim(),e=f.end.value.trim();return n&&!e.split(/[^\w/]+/).includes(n)?`${e}, ${n}`.slice(0,160):e};
 let seletor;
 
 // ───────── entrada e cadastro ─────────
@@ -62,13 +104,13 @@ async function telaCadastro(){
  const t=info?.tipo;
  tela.innerHTML=!info?`<h1>Sua empresa de ronda</h1><p class="suave">Morador ou motorista? Abra o link de convite que a empresa mandou.</p><form class="cartao" id="cad"><label>Nome da empresa<input name="nome" minlength="2" maxlength="80" required></label><button class="ouro grande">Criar empresa</button></form>${sair}`
  :t==='casa'?`<h1>${esc(info.empresa)}</h1><p>Sua casa já está cadastrada. Confirme para ver as rondas.</p><form id="cad"><button class="ouro grande">Confirmar</button></form>${sair}`
- :`<h1>${esc(info.empresa)}</h1><p class="suave">${t==='motorista'?'Cadastro de motorista':'Cadastro de morador'}. A empresa vai aprovar seus dados.</p><form class="cartao" id="cad">${pessoais}${t==='cliente'?`<label>Endereço com número<input name="end" minlength="3" maxlength="160" autocomplete="street-address" required></label>${campoMapa}`:''}<button class="ouro grande">Enviar cadastro</button></form>${sair}`;
- if(t==='cliente')seletor=escolherPonto('mapaPonto');
+ :`<h1>${esc(info.empresa)}</h1><p class="suave">${t==='motorista'?'Cadastro de motorista':'Cadastro de morador'}. A empresa vai aprovar seus dados.</p><form class="cartao" id="cad">${pessoais}${t==='cliente'?`${campoMapa('',true)}`:''}<button class="ouro grande">Enviar cadastro</button></form>${sair}`;
+ if(t==='cliente'){seletor=escolherPonto('mapaPonto');ligarCep($('#cad'));seletor.aqui()}
  $('#cad').onsubmit=e=>{e.preventDefault();const f=e.target;tentar(async()=>{
   if(!info)await rpc('criar_empresa',{p_nome:f.nome.value});
   else if(t==='casa')await rpc('entrar_casa',{p_codigo:c});
   else if(t==='motorista')await rpc('entrar_motorista',{p_codigo:c,p_nome:f.nome.value,p_telefone:f.tel.value});
-  else{const p=seletor.get();if(!p)throw Error('Marque sua casa no mapa');await rpc('entrar_cliente',{p_codigo:c,p_nome:f.nome.value,p_telefone:f.tel.value,p_endereco:f.end.value,p_lat:p.lat,p_lng:p.lng})}
+  else{const p=seletor.get();if(!p)throw Error('Toque no mapa em frente ao portão da sua casa');if(seletor.fonte()==='cep'&&!f.dataset.certo){f.dataset.certo=1;f.querySelector('.ouro').textContent='O ponto está certo, enviar';throw Error('O alfinete está no seu portão? Se não, arraste antes de enviar.')}await rpc('entrar_cliente',{p_codigo:c,p_nome:f.nome.value,p_telefone:f.tel.value,p_endereco:enderecoDe(f),p_lat:p.lat,p_lng:p.lng})}
   guarda.por('convite',null);await iniciar();
  },f.querySelector('.ouro'))};
 }
@@ -208,9 +250,9 @@ const A={
  async copiar(b){try{await navigator.clipboard.writeText(b.dataset.v);avisar('Link copiado')}catch{avisar('Segure o link para copiar')}},
  linkCasa(b){const c=D.clientes.find(x=>x.id===b.dataset.id);fechar();mostrarLink('Link de '+c.nome,'Envie só para este morador. O link vale uma vez e abre os dados desta casa.',linkConvite(c.codigo))},
  cliente(b){const c=D.clientes.find(x=>x.id===b.dataset.id),n=c||{nome:'',telefone:'',endereco:'',setor_id:filtroSetor||D.setores[0]?.id,status:'ativo'};
-  mapa?.remove();mapa=null;abrir(`<h2>${c?c.status==='pendente'?'Aprovar cliente':'Editar cliente':'Cadastrar casa'}</h2><form id="fcli"><label>Nome<input name="nome" value="${esc(n.nome)}" minlength="2" maxlength="80" required></label><label>Telefone<input name="tel" type="tel" maxlength="30" value="${esc(n.telefone)}"></label><label>Endereço com número<input name="end" value="${esc(n.endereco)}" minlength="3" maxlength="160" required></label><label>Setor<select name="setor" required><option value="">Escolha</option>${D.setores.map(s=>`<option value="${s.id}" ${s.id===n.setor_id?'selected':''}>${esc(s.nome)}</option>`).join('')}</select></label>${campoMapa}<button class="ouro grande">${c?.status==='pendente'?'Aprovar':c?.status==='inativo'?'Salvar e reativar':'Salvar'}</button></form>${c?.codigo&&c.status==='ativo'?`<button data-a="linkCasa" data-id="${c.id}">Link para o morador</button>`:''}${c&&c.status!=='inativo'?`<button class="vermelho" data-a="desativar" data-id="${c.id}">${c.status==='pendente'?'Recusar':'Desativar cliente'}</button>`:''}`);
-  seletor=escolherPonto('mapaPonto',c&&{lat:c.lat,lng:c.lng});
-  $('#fcli').onsubmit=e=>{e.preventDefault();const f=e.target,p=seletor.get();tentar(async()=>{if(!p)throw Error('Marque a casa no mapa');await rpc('dono_cliente',{p_id:c?.id||null,p_nome:f.nome.value,p_telefone:f.tel.value,p_endereco:f.end.value,p_lat:p.lat,p_lng:p.lng,p_setor:f.setor.value||null,p_status:'ativo'});fechar();avisar(c?.status==='pendente'?'Cliente aprovado':'Salvo');await telaDono()},f.querySelector('.ouro'))}},
+  mapa?.remove();mapa=null;abrir(`<h2>${c?c.status==='pendente'?'Aprovar cliente':'Editar cliente':'Cadastrar casa'}</h2><form id="fcli"><label>Nome<input name="nome" value="${esc(n.nome)}" minlength="2" maxlength="80" required></label><label>Telefone<input name="tel" type="tel" maxlength="30" value="${esc(n.telefone)}"></label><label>Setor<select name="setor" required><option value="">Escolha</option>${D.setores.map(s=>`<option value="${s.id}" ${s.id===n.setor_id?'selected':''}>${esc(s.nome)}</option>`).join('')}</select></label>${campoMapa(n.endereco)}<button class="ouro grande">${c?.status==='pendente'?'Aprovar':c?.status==='inativo'?'Salvar e reativar':'Salvar'}</button></form>${c?.codigo&&c.status==='ativo'?`<button data-a="linkCasa" data-id="${c.id}">Link para o morador</button>`:''}${c&&c.status!=='inativo'?`<button class="vermelho" data-a="desativar" data-id="${c.id}">${c.status==='pendente'?'Recusar':'Desativar cliente'}</button>`:''}`);
+  seletor=escolherPonto('mapaPonto',c&&{lat:c.lat,lng:c.lng});ligarCep($('#fcli'));
+  $('#fcli').onsubmit=e=>{e.preventDefault();const f=e.target,p=seletor.get();tentar(async()=>{if(!p)throw Error('Marque a casa no mapa');await rpc('dono_cliente',{p_id:c?.id||null,p_nome:f.nome.value,p_telefone:f.tel.value,p_endereco:enderecoDe(f),p_lat:p.lat,p_lng:p.lng,p_setor:f.setor.value||null,p_status:'ativo'});fechar();avisar(c?.status==='pendente'?'Cliente aprovado':'Salvo');await telaDono()},f.querySelector('.ouro'))}},
  async desativar(b){const c=D.clientes.find(x=>x.id===b.dataset.id);await rpc('dono_cliente',{p_id:c.id,p_nome:c.nome,p_telefone:c.telefone,p_endereco:c.endereco,p_lat:c.lat,p_lng:c.lng,p_setor:c.setor_id,p_status:'inativo'});fechar();avisar('Cliente desativado. O histórico continua guardado.');await telaDono()},
  async motorista(b){if(b.dataset.v==='bloqueado'&&!b.dataset.certo){b.dataset.certo=1;b.textContent='Confirmar';return avisar('Bloquear encerra a rota aberta e tira o motorista dos setores.')}await rpc('dono_motorista',{p_id:b.dataset.id,p_status:b.dataset.v});await telaDono()},
  setor(b){const s=D.setores.find(x=>x.id===b.dataset.id);abrir(`<h2>${s?'Editar setor':'Novo setor'}</h2><form id="fset"><label>Nome do setor<input name="nome" value="${esc(s?.nome)}" placeholder="Bairro ou nome do motorista" maxlength="60" required></label><label>Motorista responsável<select name="mot"><option value="">Nenhum</option>${D.motoristas.filter(m=>m.status==='ativo').map(m=>`<option value="${m.id}" ${m.id===s?.motorista_id?'selected':''}>${esc(m.nome)}</option>`).join('')}</select></label><button class="ouro grande">Salvar</button></form>`);
