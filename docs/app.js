@@ -20,6 +20,13 @@ async function rpc(nome,args={}){
  if(r.error){if(!r.status||r.status>=500||/fetch|network/i.test(r.error.message))throw new SemRede('Sem conexão com o servidor. Tente de novo.');throw Error(falaErro(r.error.message))}
  return r.data;
 }
+// Funções do servidor (Mercado Pago).
+async function servidor(nome,corpo={}){
+ if(demo)return Demo.servidor(nome,corpo);
+ const r=await sb.functions.invoke(nome,{body:corpo});if(!r.error)return r.data;
+ let m;try{m=(await r.error.context.json()).erro}catch{}
+ throw m?Error(m):r.error.context?.status===404?Error('O pagamento automático ainda não foi ligado no servidor.'):new SemRede('Sem conexão com o servidor. Tente de novo.');
+}
 const tentar=async(fn,bt)=>{if(bt)bt.disabled=true;try{return await fn()}catch(e){avisar(/schema cache/i.test(e.message)?'O app está sendo atualizado. Falta rodar o SQL novo no Supabase.':e.message||'Algo deu errado')}finally{if(bt)bt.disabled=false}};
 
 // ───────── dinheiro e Pix ─────────
@@ -162,9 +169,9 @@ async function telaCadastro(){
 }
 
 // ───────── morador ─────────
-let abaM='inicio',conta=null;
+let abaM='inicio',conta=null,mpM=false;
 async function telaMorador(){
- conta=await opcional('minha_conta');itensMenu([['inicio','Início'],['pagar','Pagamentos',conta?.cobrancas.filter(k=>k.status==='aberta'&&k.vence<conta.hoje).length]],abaM,'abaM');
+ const[ct,mp]=await Promise.all([opcional('minha_conta'),opcional('mp_situacao')]);conta=ct;mpM=!!mp?.conectado;itensMenu([['inicio','Início'],['pagar','Pagamentos',conta?.cobrancas.filter(k=>k.status==='aberta'&&k.vence<conta.hoje).length]],abaM,'abaM');
  return abaM==='pagar'?moradorPagar():moradorInicio();
 }
 async function moradorInicio(){
@@ -180,8 +187,8 @@ function moradorPagar(){
  const ab=conta.cobrancas.filter(k=>k.status==='aberta'||k.status==='informada'),fe=conta.cobrancas.filter(k=>k.status==='paga'||k.status==='dispensada').reverse(),px=conta.pix;
  tela.innerHTML=`<div><h1>Pagamentos</h1><p class="suave">${conta.valor==null?'A empresa ainda não definiu o valor da mensalidade.':conta.valor===0?'Você está isento da mensalidade.':`Mensalidade de ${reais(conta.valor)}, todo dia ${conta.dia}`}</p></div>
  ${ab.map(k=>{const e=sitCob(k,conta.hoje);return`<section class="cartao"><div class="linha"><div><h2>${mesBr(k.mes)}</h2><p class="suave">${k.vence<conta.hoje?'Venceu':'Vence'} dia ${dataBr(k.vence)}</p></div><span class="et ${e[1]}">${e[0]}</span></div><b class="valor">${reais(k.valor)}</b>
- ${k.status==='informada'?'<p>Você avisou que pagou. A empresa vai conferir e dar baixa.</p>':`${px?`<button class="ouro grande" data-a="copiarPix" data-id="${k.id}">Copiar código Pix</button>`:`<p>Combine o pagamento direto com ${esc(conta.empresa)}.</p>`}<button data-a="jaPaguei" data-id="${k.id}">Já paguei</button>`}</section>`}).join('')||(conta.valor?'<section class="cartao"><h2>Tudo em dia</h2><p class="suave">Nenhuma mensalidade em aberto.</p></section>':'')}
- ${px&&ab.some(k=>k.status==='aberta')?`<p class="suave"><small>No app do banco, escolha Pix copia e cola. Confira se o recebedor é <b>${esc(px.nome)}</b> antes de pagar. Chave: ${esc(px.chave)}</small></p>`:''}
+ ${k.status==='informada'?'<p>Você avisou que pagou. A empresa vai conferir e dar baixa.</p>':`${mpM?`<button class="ouro grande" data-a="pagarMp" data-id="${k.id}">Pagar com Pix</button>`:px?`<button class="ouro grande" data-a="copiarPix" data-id="${k.id}">Copiar código Pix</button>`:`<p>Combine o pagamento direto com ${esc(conta.empresa)}.</p>`}${mpM?'<p class="suave"><small>A baixa é automática. Pagou em dinheiro? Peça para a empresa registrar.</small></p>':`<button data-a="jaPaguei" data-id="${k.id}">Já paguei</button>`}`}</section>`}).join('')||(conta.valor?'<section class="cartao"><h2>Tudo em dia</h2><p class="suave">Nenhuma mensalidade em aberto.</p></section>':'')}
+ ${px&&!mpM&&ab.some(k=>k.status==='aberta')?`<p class="suave"><small>No app do banco, escolha Pix copia e cola. Confira se o recebedor é <b>${esc(px.nome)}</b> antes de pagar. Chave: ${esc(px.chave)}</small></p>`:''}
  ${fe.length?`<section class="cartao lista"><h2>Histórico</h2>${fe.map(k=>`<div class="linha"><div><b>${mesBr(k.mes)}</b><small>${reais(k.valor)}${k.paga_em?`, pago em ${new Date(k.paga_em).toLocaleDateString('pt-BR')}`:''}</small></div><span class="et ${sitCob(k,conta.hoje)[1]}">${sitCob(k,conta.hoje)[0]}</span></div>`).join('')}</section>`:''}`;
 }
 const etiqueta=m=>`<span class="et ${m==='gps'?'ok':'av'}">${m==='gps'?'GPS':'Manual'}</span>`;
@@ -267,7 +274,7 @@ async function telaAcesa(){try{trava=await navigator.wakeLock?.request('screen')
 function desligarGps(){if(vigia!=null)navigator.geolocation.clearWatch(vigia);vigia=null;trava?.release?.();trava=null;clearInterval(simula);simula=null;pos=null}
 
 // ───────── dono ─────────
-let F=null,filtroCob='abertas',D=null,filtroSetor='',fReg={dias:1,m:'',s:''};
+let MP=null,F=null,filtroCob='abertas',D=null,filtroSetor='',fReg={dias:1,m:'',s:''};
 const setorNome=i=>D.setores.find(s=>s.id===i)?.nome||'Sem setor',motNome=i=>D.motoristas.find(s=>s.id===i)?.nome||'Sem motorista';
 const aoVivo=()=>rpc('dono_ao_vivo').catch(e=>{if(/dono_ao_vivo|schema cache|function/i.test(e.message))return D.ao_vivo;throw e});
 function menuDono(){
@@ -275,7 +282,7 @@ function menuDono(){
  itensMenu([['vivo','Ao vivo'],['clientes','Clientes',pend],['pagamentos','Pagamentos',F?.cobrancas.filter(k=>k.status==='informada').length],['registros','Registros'],['ajustes','Ajustes',pm]],aba,'aba');
 }
 async function telaDono(){
- clearInterval(ciclo);ciclo=null;[D,F]=await Promise.all([rpc('dono_dados'),opcional('dono_financeiro')]);menuDono();
+ clearInterval(ciclo);ciclo=null;[D,F,MP]=await Promise.all([rpc('dono_dados'),opcional('dono_financeiro'),opcional('mp_situacao')]);menuDono();
  mapa?.remove();mapa=null;const qual=aba;await({vivo:donoVivo,clientes:donoClientes,pagamentos:donoPagamentos,registros:donoRegistros,ajustes:donoAjustes})[aba]();
  if(qual!=='vivo'||aba!=='vivo')return;
  let volta=0;clearInterval(ciclo);ciclo=setInterval(async()=>{if(folha.innerHTML||document.hidden)return;
@@ -323,9 +330,10 @@ function donoPagamentos(){
  const l=filtroCob==='pagas'?F.cobrancas.filter(k=>k.status==='paga'||k.status==='dispensada').reverse():filtroCob==='atrasadas'?atr:[...conf,...ab.filter(k=>k.status==='aberta')];
  tela.innerHTML=`<div class="linha"><div><h1>Pagamentos</h1><p class="suave">${F.valor==null?'Defina o valor da mensalidade para começar':`${reais(F.valor)} para todos, vence dia ${F.dia}`}</p></div><button class="ouro" data-a="valorGeral">${F.valor==null?'Definir valor':'Mudar valor'}</button></div>
  <section class="cartao tres"><div><span class="suave">Recebido</span><b>${reais(F.recebido_mes)}</b></div><div><span class="suave">A receber</span><b>${soma(ab.filter(k=>!atr.includes(k)))}</b></div><div><span class="suave">Atrasado</span><b class="${atr.length?'txmal':''}">${soma(atr)}</b></div></section>
- <section class="cartao linha"><div><h2>Pix para receber</h2><p class="suave">${F.pix.chave?`${esc(F.pix.nome)}, chave ${esc(F.pix.chave)}`:'Cadastre sua chave para o cliente pagar pelo app.'}</p></div><button class="${F.pix.chave?'':'ouro'}" data-a="pix">${F.pix.chave?'Editar':'Cadastrar'}</button></section>
+ ${MP?`<section class="cartao linha"><div><h2>Mercado Pago</h2><p class="suave">${MP.conectado?`Conectado desde ${new Date(MP.desde).toLocaleDateString('pt-BR')}. O cliente paga por Pix e a baixa é automática.`:'Conecte sua conta para a baixa ser automática. O Mercado Pago cobra a taxa dele por pagamento.'}</p></div><button class="${MP.conectado?'':'ouro'}" data-a="${MP.conectado?'mpSair':'mpConectar'}">${MP.conectado?'Desconectar':'Conectar'}</button></section>`:''}
+ <section class="cartao linha"><div><h2>${MP?.conectado?'Chave Pix reserva':'Pix para receber'}</h2><p class="suave">${F.pix.chave?`${esc(F.pix.nome)}, chave ${esc(F.pix.chave)}`:'Cadastre sua chave para o cliente pagar pelo app.'}</p></div><button class="${F.pix.chave?'':'ouro'}" data-a="pix">${F.pix.chave?'Editar':'Cadastrar'}</button></section>
  <div class="fichas">${[['abertas',`Em aberto (${ab.length})`],['atrasadas',`Atrasadas (${atr.length})`],['pagas','Pagas']].map(x=>`<button data-a="filtroCob" data-v="${x[0]}" class="${filtroCob===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
- <section class="cartao lista">${l.slice(0,300).map(k=>{const c=D.clientes.find(c=>c.id===k.cliente_id),e=k.status==='informada'?['Conferir','av']:sitCob(k,F.hoje);return`<button class="item linha" data-a="cob" data-id="${k.id}"><div><b>${esc(c?.nome)}</b><small>${mesBr(k.mes)}, ${reais(k.valor)}</small><small>${k.status==='paga'?`Pago em ${new Date(k.paga_em).toLocaleDateString('pt-BR')}${k.forma?`, ${{pix:'Pix',dinheiro:'dinheiro',outro:'outro'}[k.forma]}`:''}`:`Vence dia ${dataBr(k.vence)}`}</small></div><span class="et ${e[1]}">${e[0]}</span></button>`}).join('')||'<p class="vazio">Nada por aqui.</p>'}</section>`;
+ <section class="cartao lista">${l.slice(0,300).map(k=>{const c=D.clientes.find(c=>c.id===k.cliente_id),e=MP?.repetidos?.includes(k.id)?['Pago 2 vezes','mal']:k.status==='informada'?['Conferir','av']:sitCob(k,F.hoje);return`<button class="item linha" data-a="cob" data-id="${k.id}"><div><b>${esc(c?.nome)}</b><small>${mesBr(k.mes)}, ${reais(k.valor)}</small><small>${k.status==='paga'?`Pago em ${new Date(k.paga_em).toLocaleDateString('pt-BR')}${k.forma?`, ${{pix:'Pix',dinheiro:'dinheiro',outro:'outro',mercadopago:'Mercado Pago'}[k.forma]}`:''}`:`Vence dia ${dataBr(k.vence)}`}</small></div><span class="et ${e[1]}">${e[0]}</span></button>`}).join('')||'<p class="vazio">Nada por aqui.</p>'}</section>`;
 }
 async function donoRegistros(){
  const l=await rpc('dono_registros',{p_dias:+fReg.dias,p_motorista:fReg.m||null,p_setor:fReg.s||null}),op=(a,v)=>a.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.nome)}</option>`).join('');
@@ -376,6 +384,16 @@ const A={
  async copiar(b){try{await navigator.clipboard.writeText(b.dataset.v);avisar('Copiado')}catch{avisar('Segure o texto para copiar')}},
  abaM(b){abaM=b.dataset.v;scrollTo(0,0);return telaMorador()},
  async copiarPix(b){const k=conta.cobrancas.find(k=>k.id===b.dataset.id),t=codigoPix(conta.pix,k.valor);try{await navigator.clipboard.writeText(t);avisar('Código copiado. Cole no app do seu banco.')}catch{abrir(`<h2>Código Pix</h2><p>Segure o texto para copiar.</p><p class="link">${esc(t)}</p>`)}},
+ async pagarMp(b){
+  const id=b.dataset.id,r=await servidor('mp-pix',{cobranca_id:id});if(r.pago){avisar('Esta mensalidade já está paga');return telaMorador()}
+  abrir(`<h2>Pagar ${reais(r.valor)} por Pix</h2><p>1. Copie o código.<br>2. No app do banco, escolha Pix copia e cola.<br>3. Volte aqui: a confirmação aparece sozinha.</p><button class="ouro grande" data-a="copiar" data-v="${esc(r.codigo)}">Copiar código Pix</button><p class="link">${esc(r.codigo)}</p><p class="suave" id="esperaPix" role="status">Aguardando o pagamento…</p>`);
+  const fim=Date.now()+20*6e4;let ocupado=false;
+  const ver=async()=>{if(!$('#esperaPix')||Date.now()>fim)return parar();if(ocupado||document.hidden)return;ocupado=true;
+   try{const x=await servidor('mp-pix',{cobranca_id:id});if(x.pago&&$('#esperaPix')){parar();fechar();avisar('Pagamento confirmado. Obrigado!');await telaMorador()}}catch{}finally{ocupado=false}};
+  const t=setInterval(ver,demo?1500:5000),parar=()=>{clearInterval(t);document.removeEventListener('visibilitychange',ver)};document.addEventListener('visibilitychange',ver)},
+ async mpConectar(){const r=await servidor('mp-conectar');if(demo){avisar('Conectado (demonstração)');return telaDono()}if(!String(r.url).startsWith('https://auth.mercadopago.com/'))throw Error('Endereço inesperado do Mercado Pago');location.href=r.url},
+ mpSair(){abrir('<h2>Desconectar o Mercado Pago?</h2><p>Os próximos pagamentos voltam para a sua chave Pix, com baixa manual. Quem já copiou um código ainda pode pagar, e aí você dá baixa.</p><button class="grande vermelho" data-a="mpSairJa">Desconectar</button>')},
+ async mpSairJa(){await rpc('dono_mp_desconectar');fechar();avisar('Mercado Pago desconectado');await telaDono()},
  jaPaguei(b){const k=conta.cobrancas.find(k=>k.id===b.dataset.id);abrir(`<h2>Já pagou ${reais(k.valor)}?</h2><p>A empresa vai receber seu aviso e conferir o pagamento no banco.</p><button class="ouro grande" data-a="paguei" data-id="${k.id}">Sim, já paguei</button>`)},
  async paguei(b){await rpc('informar_pagamento',{p_id:b.dataset.id});fechar();avisar('Aviso enviado');await telaMorador()},
  filtroCob(b){filtroCob=b.dataset.v;donoPagamentos()},
@@ -425,7 +443,9 @@ function telaNovaSenha(){limpar();tela.innerHTML='<h1>Nova senha</h1><form class
 const partir=()=>iniciar().catch(e=>{tela.innerHTML=`<h1>Não abriu</h1><p>${esc(e.message)}</p><button class="ouro" data-a="tentarDeNovo">Tentar de novo</button>${demo||!usuario?'':'<button data-a="sair">Sair</button>'}`});
 (async()=>{
  if(demo)return partir();
- const q=new URLSearchParams(location.search),c=q.get('convite');if(c){guarda.por('convite',c);history.replaceState(null,'',location.pathname+location.hash)}
+ const q=new URLSearchParams(location.search),c=q.get('convite'),mp=q.get('mp');if(c)guarda.por('convite',c);
+ if(mp){aba='pagamentos';setTimeout(()=>avisar({ok:'Mercado Pago conectado',cancelado:'Conexão cancelada',expirado:'A conexão expirou. Tente de novo.'}[mp]||'Não consegui conectar. Tente de novo.'),1200)}
+ if(c||mp){history.replaceState(null,'',location.pathname+location.hash)}
  await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/supabase.js';s.onload=ok;s.onerror=no;document.head.append(s)});
  sb=supabase.createClient(CONFIG.url,CONFIG.chave);let recuperar=/type=recovery/.test(location.hash);
  sb.auth.onAuthStateChange((ev,s)=>{if(s){usuario=s.user;guarda.por('usuario',{id:s.user.id})}if(ev==='PASSWORD_RECOVERY'){recuperar=true;setTimeout(telaNovaSenha)}});

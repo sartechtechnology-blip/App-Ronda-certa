@@ -1,0 +1,16 @@
+# Configuração usada para publicar as funções do servidor.
+project_id = "jancfotkhuccsklayrpv"
+
+# O login (ou a chave) é conferido dentro de cada função.
+[functions.mp-conectar]
+verify_jwt = false
+[functions.mp-pix]
+verify_jwt = false
+# Estas recebem visitas do Mercado Pago, sem login.
+[functions.mp-retorno]
+verify_jwt = false
+[functions.mp-webhook]
+verify_jwt = false
+# Chamada pelo servidor do Caixa Fácil, com chave própria.
+[functions.caixa-facil]
+verify_jwt = false
