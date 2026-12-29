@@ -34,3 +34,27 @@ nav button{background:none;border-radius:0;min-height:60px;flex:1;max-width:160p
 #demo:not(:empty){background:var(--ouro);color:#16232b;padding:8px 16px}#demo .fichas{max-width:608px;margin:auto;align-items:center}#demo button{min-height:40px;background:#fff;color:#16232b}#demo .on{background:#16232b;color:#fff}
 .link{word-break:break-all;background:var(--fundo);border-radius:10px;padding:10px;font-size:14px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ───── celular pequeno ───── */
+@media(max-width:350px){main{padding-inline:12px}nav button{font-size:14px}.dupla{grid-template-columns:1fr}}
+/* ───── tablet ───── */
+@media(min-width:700px){main{max-width:760px}.mapa{height:340px}#folha{align-items:center;padding:20px}#folha>div{border-radius:20px;max-width:560px}main:has(#login){max-width:460px;padding-top:8vh}}
+/* ───── computador: menu na lateral, mapa ao lado das listas ───── */
+@media(min-width:960px){
+ body:has(nav:not(:empty)){padding-left:210px}
+ nav{inset:0 auto 0 0;width:210px;flex-direction:column;justify-content:flex-start;gap:4px;padding:22px 12px;border-top:0;border-right:1px solid var(--linha)}
+ nav button{flex:none;max-width:none;min-height:48px;padding:10px 14px;text-align:left;place-items:center start;border-top:0;border-radius:10px}
+ nav .on{background:var(--forte);color:var(--fortet)}
+ main{padding:26px 28px 40px}#aviso{bottom:24px}
+ button:not(:disabled):hover,.bt:hover{filter:brightness(.95)}button.item:hover b{text-decoration:underline}
+ .lista{align-content:start}
+ main:has(>.mapa){max-width:1500px;grid-template-columns:minmax(0,3fr) minmax(360px,2fr);grid-template-rows:repeat(8,auto) 1fr;align-items:start;column-gap:22px}
+ main:has(>.mapa)>*{grid-column:2}main:has(>.mapa)>:first-child{grid-column:1/-1}
+ main>.mapa{grid-column:1!important;grid-row:2/-1;height:calc(100vh - 150px);min-height:380px;position:sticky;top:20px}
+ main:has(>.destaque){max-width:1000px;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto 1fr;align-items:start;column-gap:22px}
+ main:has(>.destaque)>*{grid-column:1}main:has(>.destaque)>.lista{grid-column:2;grid-row:2/-1}
+ main:has(#fm){max-width:920px}
+ main:has(#femp){max-width:1100px;grid-template-columns:1fr 1fr;align-items:start;column-gap:22px}
+ main:has(#femp)>*{grid-column:1}main:has(#femp)>:first-child{grid-column:1/-1}
+ main:has(#femp)>:nth-child(2){grid-row:2}main:has(#femp)>:nth-child(3){grid-row:3}
+ main:has(#femp)>:nth-child(4){grid-area:2/2}main:has(#femp)>:nth-child(5){grid-area:3/2}
+}
