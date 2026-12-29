@@ -58,3 +58,12 @@ nav button{background:none;border-radius:0;min-height:60px;flex:1;max-width:160p
  main:has(#femp)>:nth-child(2){grid-row:2}main:has(#femp)>:nth-child(3){grid-row:3}
  main:has(#femp)>:nth-child(4){grid-area:2/2}main:has(#femp)>:nth-child(5){grid-area:3/2}
 }
+/* ───── mensalidades e menu com 5 itens ───── */
+nav .n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--ouro);color:#16232b;font:700 13px Barlow}
+@media(max-width:700px){nav button{position:relative;flex:1 1 auto;font-size:13px;padding:16px 2px 4px}nav .n{position:absolute;top:3px;left:50%;transform:translateX(-50%);min-width:17px;height:17px;font-size:12px}}
+@media(max-width:350px){nav button{font-size:12px}}
+.valor{font-size:32px;line-height:1.1}.txmal{color:var(--mal)}
+.tres{grid-template-columns:repeat(3,1fr)}.tres b{display:block;font-size:20px}.tres .suave{font-size:14px}
+@media(max-width:400px){.tres b{font-size:17px}}
+.marca{display:flex;gap:10px;align-items:center;font-weight:400}.marca input{width:24px;min-height:24px;flex:none;accent-color:#16232b}
+@media(min-width:960px){main:has(>.tres){max-width:920px}}
