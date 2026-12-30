@@ -213,7 +213,8 @@ const etiqueta=m=>`<span class="et ${m==='gps'?'ok':'av'}">${m==='gps'?'GPS':'Ma
 // Tudo que o motorista faz entra numa fila no celular e só sai dela quando o servidor confirma.
 let R=null,rotaVelha=false,fila=[],pos=null,vigia=null,trava=null,enviando=false,simula=null,camadas=null;
 const chave=()=>demo?null:'fila:'+usuario.id,salvarFila=()=>{if(demo)return;if(!guarda.por(chave(),fila)||!guarda.por('rota:'+usuario.id,R))avisar('O celular está sem espaço. Libere memória para não perder registros.')};
-const casasRota=()=>R.casas.filter(c=>c.setor_id===R.rota?.setor_id);
+const setoresRota=()=>R.rota?R.rota.setores||[R.rota.setor_id]:[],casasRota=()=>{const s=setoresRota();return R.casas.filter(c=>s.includes(c.setor_id))};
+const eOutros=l=>l.length>1?l.slice(0,-1).join(', ')+' e '+l.at(-1):l[0]||'';
 async function telaMotorista(){
  document.body.classList.add('noite');
  if(!demo)fila=guarda.ler(chave(),[]);
@@ -228,9 +229,9 @@ async function telaMotorista(){
  clearInterval(ciclo);ciclo=setInterval(()=>{enviar();baterGps();if(R&&!folha.innerHTML)atualizarMotorista()},15000);
 }
 function desenharMotorista(){
- const r=R.rota,setor=R.setores.find(s=>s.id===r?.setor_id);
- if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div>${suspensa?avisoSuspensa:''}${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<section class="cartao"><div><h2>${esc(s.nome)}</h2><p class="suave">${n} ${n===1?'casa':'casas'}</p></div><button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n&&!suspensa?'':'disabled'}>Iniciar rota</button></section>`}).join('')||'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();return}
- tela.innerHTML=`<div class="linha"><div><h1>${esc(setor?.nome||'Rota')}</h1><p class="suave" id="tempo"></p></div><span class="et" id="gps"></span></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div class="mapa" id="mapaRota"></div>
+ const r=R.rota,nomes=eOutros(R.setores.filter(s=>setoresRota().includes(s.id)).map(s=>s.nome));
+ if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div>${suspensa?avisoSuspensa:''}${R.setores.length?`<section class="cartao"><h2>${R.setores.length===1?'Seu setor':'Seus setores'}</h2>${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<div ${faixa(s.id)}><b>${esc(s.nome)}</b><p class="suave">${n} ${n===1?'casa':'casas'}</p></div>${R.junta?'':`<button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n&&!suspensa?'':'disabled'}>Iniciar rota</button>`}`}).join('')}${R.junta?`<button class="ouro grande" data-a="iniciar" ${R.casas.length&&!suspensa?'':'disabled'}>Iniciar rota</button>`:''}</section>`:'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();return}
+ tela.innerHTML=`<div class="linha"><div><h1>${esc(nomes||'Rota')}</h1><p class="suave" id="tempo"></p></div><span class="et" id="gps"></span></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div class="mapa" id="mapaRota"></div>
  <div><div class="linha"><b id="cont"></b><span class="suave" id="pct"></span></div><div class="barra"><i id="prog"></i></div></div><section class="cartao" id="prox"></section>
  ${r.pausa?'<button class="ouro grande" data-a="retomar">Retomar rota</button>':`${demo?'<button class="ouro grande" data-a="simular">Simular a moto andando</button>':''}<button class="grande ${demo?'forte':'ouro'}" data-a="manual">Confirmar ronda manual</button><button class="grande forte" data-a="ocorrencia" id="ocorr" hidden>Registrar ocorrência</button><button class="grande forte" data-a="pausar">Pausar rota</button>`}<button data-a="pular" id="pular" hidden>Não dá para passar nas que faltam</button><button data-a="encerrar">Encerrar rota</button>`;
  abrirMapa('mapaRota');camadas=L.layerGroup().addTo(mapa);mostrado='';tocouMapa=0;$('#mapaRota').addEventListener('pointerdown',()=>tocouMapa=Date.now());enquadrar(casasRota());atualizarMotorista();
@@ -240,7 +241,7 @@ let malha=null,malhaDe='',destino=null,trilha=null,tocouMapa=0,mostrado='';
 const encostos=new WeakMap();
 async function carregarRuas(){
  const cs=casasRota();if(!cs.length)return;if(demo){malha??=Caminho.montar(Demo.malha);return}
- const k=R.rota.setor_id+Caminho.caixa(cs);if(k===malhaDe)return;malhaDe=k;malha=null;
+ const k=setoresRota().join()+Caminho.caixa(cs);if(k===malhaDe)return;malhaDe=k;malha=null;
  try{const g=Caminho.montar(await Caminho.ruas(cs));if(malhaDe===k){malha=g;trilha=null;atualizarMotorista()}}
  catch{setTimeout(()=>{if(malhaDe===k){malhaDe='';if(R?.rota)carregarRuas()}},3e5)}
 }
@@ -263,7 +264,7 @@ function atualizarMotorista(){
  const g=$('#gps'),vivo=pos&&Date.now()-pos.em<45000;g.textContent=pz?'Pausado':vivo?'GPS ativo':'Sem GPS';g.className='et '+(pz?'av':vivo?'ok':'mal');
  if($('#ocorr'))$('#ocorr').hidden=!casasOcorrencia().length;
  $('#cont').textContent=`Volta ${r.volta||1}: ${f.length} de ${cs.length} casas`;$('#pular').hidden=!f.length||!!pz||Date.now()-Math.max(...cs.map(c=>ms(r.feitas[c.id])))<6e5;const p=cs.length?Math.round(f.length/cs.length*100):0;$('#pct').textContent=p+'%';$('#prog').style.width=p+'%';
- $('#prox').innerHTML=pz&&min(pz.inicio)>=R.limite_pausa?`<b>A pausa passou de ${R.limite_pausa} min.</b>`:pr?`<span class="suave">${(r.volta||1)>1&&!f.length?'De volta à primeira casa':'Próxima casa'}${pr.d!=null?`, a ${pr.d<1000?Math.round(pr.d)+' m':(pr.d/1000).toFixed(1).replace('.',',')+' km'}${pr.rua?' pelas ruas':''}`:''}</span><b style="font-size:20px">${esc(pr.endereco)}</b>`:'<b>Este setor está sem casas.</b>';
+ $('#prox').innerHTML=pz&&min(pz.inicio)>=R.limite_pausa?`<b>A pausa passou de ${R.limite_pausa} min.</b>`:pr?`<span class="suave">${vaivem()?(r.volta||1)%2?'Próxima casa':'Voltando, próxima casa':(r.volta||1)>1&&!f.length?'De volta à primeira casa':'Próxima casa'}${pr.d!=null?`, a ${pr.d<1000?Math.round(pr.d)+' m':(pr.d/1000).toFixed(1).replace('.',',')+' km'}${pr.rua?' pelas ruas':''}`:''}</span><div ${faixa(pr.setor_id)}><b style="font-size:20px">${esc(pr.endereco)}</b>${setoresRota().length>1?`<p class="suave">${esc(R.setores.find(s=>s.id===pr.setor_id)?.nome||'')}</p>`:''}</div>`:'<b>Sua rota está sem casas.</b>';
  camadas.clearLayers();if(trilha){const o={className:'cam',interactive:false,dashArray:trilha.rua?null:'2 12'};L.polyline(trilha.pts,{...o,color:'#0d1a21',weight:11,opacity:trilha.rua?.7:0}).addTo(camadas);L.polyline(trilha.pts,{...o,color:'#35a7ff',weight:6}).addTo(camadas)}
  cs.forEach(c=>ponto(c,feita(c)?'#f4ae3d':'#6b7e87',7).addTo(camadas));if(trilha&&pr)ponto(pr,'#e5484d',11).addTo(camadas);
  // Enquadra o caminho quando muda a casa ou a moto sai da tela, sem brigar com quem está mexendo no mapa.
@@ -272,9 +273,11 @@ if(pos)ponto(pos,'#2b8fd6',11).addTo(camadas);
 }
 function rede(){const e=$('#rede');if(!e)return;const n=fila.length,off=!demo&&!navigator.onLine;e.innerHTML=n||off?`<span class="et av">${off?'Sem internet. ':''}${n?`${n} ${n===1?'registro guardado':'registros guardados'} no celular`:'O app continua registrando.'}</span>`:''}
 // Volta: cada passada completa pelo setor. A casa volta a ficar pendente quando a volta seguinte começa.
-const ms=d=>d?new Date(d).getTime():0,feita=c=>ms(R.rota.feitas[c.id])>ms(R.rota.volta_desde)&&!!R.rota.feitas[c.id];
-// 1ª volta: a casa mais próxima. Da 2ª em diante: na mesma ordem, começando pela primeira visitada.
-const proximas=()=>casasRota().filter(c=>!feita(c)).map(c=>({...c,d:pos?dist(pos,c):null})).sort((a,b)=>(R.rota.volta||1)>1?ms(R.rota.feitas[a.id])-ms(R.rota.feitas[b.id]):a.d-b.d);
+const ms=d=>d?new Date(d).getTime():0,
+ // Indo e voltando, a casa onde ele virou já conta na volta nova: a próxima é a anterior a ela.
+ vaivem=()=>!!R.vaivem&&casasRota().length>1,feita=c=>{const f=ms(R.rota.feitas[c.id]),d=ms(R.rota.volta_desde);return!!f&&(f>d||f===d&&vaivem())};
+// 1ª volta: a casa mais próxima. Da 2ª em diante: na mesma ordem, pela primeira visitada, ou ao contrário, se for indo e voltando.
+const proximas=()=>casasRota().filter(c=>!feita(c)).map(c=>({...c,d:pos?dist(pos,c):null})).sort((a,b)=>(R.rota.volta||1)>1?(ms(R.rota.feitas[a.id])-ms(R.rota.feitas[b.id]))*(vaivem()?-1:1):a.d-b.d);
 function novaVolta(em){const r=R.rota,n=r.volta||1;r.volta=n+1;r.volta_desde=em;registrar({tipo:'volta',rota_id:r.id,em});return n}
 // Casas para confirmar à mão: só as que estão dentro da distância definida pelo dono.
 // Sem GPS, a referência é o que for mais recente: a última posição ou a última casa registrada.
@@ -395,7 +398,7 @@ let registrosVistos=[];
 let MP=null,F=null,filtroCob='abertas',D=null,filtroSetor='',fReg={dias:1,m:'',s:''};
 // Cor do setor: uma faixa em pé à esquerda do endereço. Sem setor, fica sem faixa.
 const CORES={'#1f6fd6':'Azul','#e07b00':'Laranja','#1f9d55':'Verde','#c2255c':'Rosa','#7b3fc4':'Roxo','#0c9aa8':'Turquesa','#d6b600':'Amarelo','#8a4b20':'Marrom','#e0483e':'Vermelho','#5c6b73':'Cinza'};
-const corSetor=i=>{const c=D?.setores.find(s=>s.id===i)?.cor;return/^#[0-9a-f]{6}$/.test(c||'')?c:null},faixa=i=>{const c=corSetor(i);return c?`class="fx" style="--cor:${c}"`:'class="fx"'};
+const corSetor=i=>{const c=(D||R)?.setores.find(s=>s.id===i)?.cor;return/^#[0-9a-f]{6}$/.test(c||'')?c:null},faixa=i=>{const c=corSetor(i);return c?`class="fx" style="--cor:${c}"`:'class="fx"'};
 const setorNome=i=>D.setores.find(s=>s.id===i)?.nome||'Sem setor',motNome=i=>D.motoristas.find(s=>s.id===i)?.nome||'Sem motorista';
 const aoVivo=()=>rpc('dono_ao_vivo').catch(e=>{if(/dono_ao_vivo|schema cache|function/i.test(e.message))return D.ao_vivo;throw e});
 // Bolinha do Ao vivo. Verde: alguém online em rota. Amarela: ninguém online, mas alguém em pausa. Vermelha: nenhum dos dois.
@@ -433,8 +436,8 @@ function pintarVivo(v){
  acender(v.some(r=>situacao(r)[0]==='Online')?'verde':v.some(r=>r.pausa)?'amarelo':'vermelho');
  const on=v.filter(r=>situacao(r)[0]==='Online').length,fora=D.motoristas.filter(m=>m.status==='ativo'&&!v.some(r=>r.motorista_id===m.id));
  $('#subVivo').textContent=v.length?`${v.length} em rota, ${on} online`:'Nenhum motorista em rota agora';
- $('#listaVivo').innerHTML=v.map(r=>{const t=D.clientes.filter(c=>c.setor_id===r.setor_id&&c.status==='ativo').length,u=r.ultima,e=situacao(r);
-  return`<button class="item linha" data-a="verMoto" data-id="${r.motorista_id}"><div ${faixa(r.setor_id)}><b>${esc(motNome(r.motorista_id))}</b><small>${esc(setorNome(r.setor_id))}, ${r.volta?`volta ${r.volta}, `:''}${r.casas} de ${t} casas</small><small>${u?`Última: ${esc(u.endereco)}, ${hora(u.em)}`:`Começou às ${hora(r.inicio)}`}</small></div><span class="et ${e[1]}">${esc(e[0])}</span></button>`}).join('')
+ $('#listaVivo').innerHTML=v.map(r=>{const ss=r.setores||[r.setor_id],t=D.clientes.filter(c=>ss.includes(c.setor_id)&&c.status==='ativo').length,u=r.ultima,e=situacao(r);
+  return`<button class="item linha" data-a="verMoto" data-id="${r.motorista_id}"><div ${faixa(ss.length===1?ss[0]:null)}><b>${esc(motNome(r.motorista_id))}</b><small>${esc(eOutros(ss.map(setorNome)))}, ${r.volta?`volta ${r.volta}, `:''}${r.casas} de ${t} casas</small><small>${u?`Última: ${esc(u.endereco)}, ${hora(u.em)}`:`Começou às ${hora(r.inicio)}`}</small></div><span class="et ${e[1]}">${esc(e[0])}</span></button>`}).join('')
   +fora.map(m=>`<div class="linha"><div><b>${esc(m.nome)}</b></div><span class="et">Fora de rota</span></div>`).join('')||'<p class="vazio">Nenhum motorista ativo ainda.</p>';
  if(!motos)return;const vistos=new Set();
  v.forEach(r=>{const q=r.pausa?r.ultima:r.posicao||r.ultima; /* na pausa: última casa da ronda, nunca onde ele está */if(!q)return;vistos.add(r.motorista_id);const cor=situacao(r)[2],mk=motos.get(r.motorista_id);
@@ -477,7 +480,7 @@ async function donoRegistros(){
   modo=await Arquivo.estado(usuario.id).catch(()=>'nao');
   if(modo==='sem'||modo==='pedir'){tela.innerHTML=`<h1>Registros</h1><section class="cartao"><h2>${modo==='sem'?'Escolha onde guardar os registros':'Libere a pasta dos registros'}</h2><p>${modo==='sem'?'Os registros ficam guardados neste aparelho, com uma planilha por dia. É obrigatório escolher a pasta para continuar.':`O navegador precisa da sua permissão para continuar salvando na pasta <b>${esc(await Arquivo.nome(usuario.id))}</b>.`}</p>${modo==='sem'?'<p class="suave">Dentro de Downloads, crie uma pasta chamada Ronda Certa e escolha ela. O navegador não aceita a pasta Downloads inteira.</p>':''}<button class="ouro grande" data-a="${modo==='sem'?'pasta':'liberarPasta'}">${modo==='sem'?'Escolher pasta':'Liberar pasta'}</button>${modo==='pedir'?'<button data-a="pasta">Escolher outra pasta</button>':''}</section>`;return}
   try{if(await arquivar())l=null}catch(e){erroPasta=e.message}
-  if(!semArquivo){l=(await Arquivo.lista(usuario.id,+fReg.dias)).filter(x=>(!fReg.m||x.motorista_id===fReg.m)&&(!fReg.s||x.setor_id===fReg.s));pasta=modo==='ok'?await Arquivo.nome(usuario.id):''}
+  if(!semArquivo){l=(await Arquivo.lista(usuario.id,+fReg.dias)).filter(x=>(!fReg.m||x.motorista_id===fReg.m)&&(!fReg.s||(x.setores||[x.setor_id]).includes(fReg.s)));pasta=modo==='ok'?await Arquivo.nome(usuario.id):''}
  }
  l??=await rpc('dono_registros',{p_dias:+fReg.dias,p_motorista:fReg.m||null,p_setor:fReg.s||null});registrosVistos=l;
  if(aba!=='registros')return;const total=l.length;l=l.slice(0,500);const op=(a,v)=>a.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.nome)}</option>`).join('');
@@ -487,12 +490,15 @@ async function donoRegistros(){
  <section class="cartao lista">${l.map(x=>`<div class="linha"><div ${faixa(x.setor_id)}><b>${T[x.tipo]||esc(x.detalhe)}</b><small>${dia(x.em)}, ${hora(x.em)}. ${esc(x.motorista)}, ${esc(x.setor)}${T[x.tipo]&&x.detalhe?'. '+esc(x.detalhe):''}${x.recebida&&new Date(x.recebida)-new Date(x.em)>3e5?'. Enviado depois, sem internet':''}</small></div>${T[x.tipo]?'':etiqueta(x.tipo)}</div>`).join('')||'<p class="vazio">Nenhum registro neste período.</p>'}</section>${total>=500?'<p class="suave">Mostrando os 500 mais recentes. Use os filtros para ver outros.</p>':''}`;
  $('#fm').onchange=e=>{fReg.m=e.target.value;tentar(donoRegistros)};$('#fs').onchange=e=>{fReg.s=e.target.value;tentar(donoRegistros)};
 }
+const opcao=(n,v,t,d,on)=>`<label><input type="radio" name="${n}" value="${v}" ${on?'checked':''}><span><b>${t}</b><small>${d}</small></span></label>`;
 function donoAjustes(){
  const e=D.empresa;
  tela.innerHTML=`<h1>Ajustes</h1><section class="cartao grupo"><div class="linha topo"><h2>Motoristas</h2><button class="ouro" data-a="convidar" data-v="motorista">Convidar</button></div>
  <div class="lista">${D.motoristas.filter(m=>m.status!=='excluido').map(m=>`<div class="linha"><div><b>${esc(m.nome)}</b><small>${esc(m.telefone)}</small>${m.documento?`<small>${m.documento.length===11?'CPF':'CNPJ'} ${esc(verDoc(m.documento))}</small>`:''}<small>${{ativo:'Ativo',pendente:'Aguardando aprovação',bloqueado:'Bloqueado'}[m.status]}</small></div><button data-a="motorista" data-id="${m.id}" data-v="${m.status==='ativo'?'bloqueado':'ativo'}" class="${m.status==='ativo'?'vermelho':'ouro'}">${{ativo:'Bloquear',pendente:'Aprovar',bloqueado:'Liberar'}[m.status]}</button><button data-a="excluirMot" data-id="${m.id}" aria-label="Excluir ${esc(m.nome)}">Excluir</button></div>`).join('')||'<p class="vazio">Nenhum motorista ainda.</p>'}</div></section>
  <section class="cartao grupo"><div class="linha topo"><h2>Setores</h2><button class="ouro" data-a="setor">Novo setor</button></div><div class="lista">${D.setores.map(s=>`<button class="item linha" data-a="setor" data-id="${s.id}"><div ${faixa(s.id)}><b>${esc(s.nome)}</b><small>${esc(motNome(s.motorista_id))}</small></div><span class="et">Editar</span></button>`).join('')}</div></section>
+ ${e.rota_junta===undefined?'':`<section class="cartao grupo"><div class="linha topo"><h2>Rota</h2></div><form id="frota"><fieldset class="opcoes"><legend>Quando o motorista tem mais de um setor</legend>${opcao('junta','1','Tudo junto','Um botão só. O app vai para a casa mais perto, de qualquer setor dele.',e.rota_junta)}${opcao('junta','','Um setor por vez','O motorista escolhe o setor antes de iniciar.',!e.rota_junta)}</fieldset><fieldset class="opcoes"><legend>Quando termina a última casa</legend>${opcao('vaivem','','Volta para a primeira','Repete na mesma ordem: 1, 2, 3 e depois 1, 2, 3.',!e.rota_vaivem)}${opcao('vaivem','1','Vai e volta','Retorna pela casa anterior: 1, 2, 3 e depois 2, 1.',e.rota_vaivem)}</fieldset><button class="ouro">Salvar</button></form></section>`}
  <section class="cartao grupo g3"><div class="linha topo"><h2>Empresa</h2></div><form id="femp"><label>Nome<input name="nome" value="${esc(e.nome)}" minlength="2" maxlength="80" required></label>${e.documento?`<p class="suave">${e.documento.length===11?'CPF':'CNPJ'} ${esc(verDoc(e.documento))}</p>`:''}<label>Distância para marcar a casa por GPS (metros)<input name="raio" type="number" min="15" max="150" value="${e.raio_m}" required></label><label>Distância para a ronda manual (metros)<input name="man" type="number" min="30" max="500" value="${e.raio_manual_m??150}" required></label><label>Limite de pausa (minutos)<input name="lim" type="number" min="5" max="240" value="${e.limite_pausa_min}" required></label><button class="ouro">Salvar</button></form></section>${demo?'':'<button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;
+ if($('#frota'))$('#frota').onsubmit=ev=>{ev.preventDefault();const f=ev.target;tentar(async()=>{await rpc('dono_rota',{p_junta:!!f.junta.value,p_vaivem:!!f.vaivem.value});avisar('Salvo. Os motoristas recebem a mudança sozinhos.');await telaDono()},f.querySelector('.ouro'))};
  $('#femp').onsubmit=ev=>{ev.preventDefault();const f=ev.target;tentar(async()=>{await rpc('dono_empresa',{p_nome:f.nome.value,p_raio:+f.raio.value,p_limite:+f.lim.value});if(+f.man.value!==(e.raio_manual_m??150))await rpc('dono_raio_manual',{p_metros:+f.man.value});avisar('Salvo');await telaDono()},f.querySelector('.ouro'))};
 }
 
@@ -511,7 +517,7 @@ const A={
  async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes de sair.')}desligarGps();desligarSos();try{const s=temPush()&&await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await rpc('remover_aparelho',{p_endereco:s.endpoint});await s.unsubscribe()}}catch{}await Arquivo.limpar(usuario.id).catch(()=>{});await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
  aqui:()=>seletor.aqui(),
  async recarregar(){await telaMotorista();avisar('Casas atualizadas')},
- iniciar(b){R.rota={id:uuid(),setor_id:b.dataset.id,inicio:new Date().toISOString(),pausa:null,feitas:{},volta:1,volta_desde:null};dentro.clear();registrar({id:R.rota.id,tipo:'iniciar',setor_id:b.dataset.id,em:R.rota.inicio});desenharMotorista();ligarGps()},
+ iniciar(b){const um=b.dataset.id,ss=um?[um]:R.setores.map(s=>s.id);R.rota={id:uuid(),setor_id:ss[0],setores:ss,inicio:new Date().toISOString(),pausa:null,feitas:{},volta:1,volta_desde:null};dentro.clear();registrar({id:R.rota.id,tipo:'iniciar',setor_id:ss[0],...(um?{}:{todos:true}),em:R.rota.inicio});desenharMotorista();ligarGps()},
  pausar(){abrir(`<h2>Motivo da pausa</h2>${['Banheiro','Jantar','Abastecer','Problema na moto'].map(m=>`<button class="grande" data-a="pausa" data-v="${m}">${m}</button>`).join('')}`)},
  pausa(b){fechar();const p={id:uuid(),motivo:b.dataset.v,inicio:new Date().toISOString()};R.rota.pausa=p;registrar({id:p.id,tipo:'pausar',rota_id:R.rota.id,motivo:p.motivo,em:p.inicio});desligarGps();desenharMotorista()},
  retomar(){const p=R.rota.pausa;R.rota.pausa=null;registrar({tipo:'retomar',rota_id:R.rota.id,pausa_id:p.id});desenharMotorista();ligarGps()},
