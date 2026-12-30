@@ -10,7 +10,7 @@ const Arquivo=(()=>{
   await por(u+':pasta',p);for(const k of await chaves(u)){const d=await ler(k);if(d.salvo!=null)await por(k,{...d,salvo:null})}}
  async function liberar(u){const p=await ler(u+':pasta');if(!p||await p.requestPermission({mode:'readwrite'})!=='granted')throw Error('Toque em permitir para salvar os registros na pasta')}
  const nome=async u=>(await ler(u+':pasta'))?.name||'';
- const T={gps:'Ronda pelo GPS',manual:'Ronda manual',inicio:'Iniciou a rota',fim:'Encerrou a rota',pausa:'Pausou',retorno:'Voltou da pausa',volta:'Terminou uma volta',sos:'Pediu SOS'};
+ const T={gps:'Ronda pelo GPS',manual:'Ronda manual',inicio:'Iniciou a rota',fim:'Encerrou a rota',pausa:'Pausou',retorno:'Voltou da pausa',volta:'Terminou uma volta',sos:'Pediu SOS',ocorrencia:'Ocorrência'};
  // Aspas, e apóstrofo em texto que a planilha poderia ler como fórmula.
  const cel=v=>{v=String(v??'').replace(/\s+/g,' ');if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
  const dh=(d,o)=>d?new Date(d).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',...o}):'';

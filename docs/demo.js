@@ -9,6 +9,7 @@ window.Demo=(()=>{
  const cl=nomes.map((nome,i)=>({id:id(),nome,documento:'52998224725',telefone:'(11) 90000-0000',endereco:`${vias[i>>2]}, ${20+(i%4)*34}`,lat:c0[0]+.00012+(3-(i>>2))*.001+.001,lng:c0[1]+.0006+(i%4)*.0017,setor_id:s[i<12?0:1].id,status:i===15?'pendente':'ativo',codigo:id().slice(0,12)}));
  cl[15].setor_id=null;
  const emp={nome:'Ronda Exemplo',documento:'11222333000181',raio_m:40,raio_manual_m:150,limite_pausa_min:40,codigo_cliente:'demo-cliente',codigo_motorista:'demo-motorista'};
+ const ocs=[{id:id(),c:cl[0].id,tipo:'portao',nome:'Portão aberto',obs:'Portão da garagem',em:ha(190),vista:true,endereco:cl[0].endereco}];
  const rotas=[{id:id(),m:m[1].id,s:s[1].id,inicio:ha(95),fim:null,pausa:null}];
  const rondas=[[12,60,'gps'],[13,41,'gps']].map(x=>({id:id(),rota:rotas[0].id,c:cl[x[0]].id,em:ha(x[1]),modo:x[2]}));
  const velha={id:id(),m:m[0].id,s:s[0].id,inicio:ha(1500),fim:ha(1200),pausa:null};rotas.push(velha);
@@ -38,6 +39,8 @@ window.Demo=(()=>{
   alertas_abertos(){const dono=document.querySelector('#demo .on')?.dataset.v==='dono';return sos.map(a=>({...a,nome:'Carlos',telefone:'',meu:!dono,pode_encerrar:true,respondi:a.indo.includes('Dono')}))},
   responder_sos(a){acha(sos,a.p_id).indo.push('Dono')},encerrar_sos(a){sos.splice(sos.findIndex(x=>x.id===a.p_id),1)},
   empresa_suspensa:()=>false,
+  minhas_ocorrencias:()=>ocs.filter(o=>o.c===cl[0].id),
+  ocorrencia_vista(a){acha(ocs,a.p_id).vista=true},
   sinal:()=>null,
   dono_excluir_motorista(a){f.dono_motorista({p_id:a.p_id,p_status:'bloqueado'});acha(m,a.p_id).status='excluido'},
   mp_situacao:()=>({conectado:mpLigado,desde:new Date().toISOString(),repetidos:[]}),dono_mp_desconectar(){mpLigado=false},
@@ -46,13 +49,14 @@ window.Demo=(()=>{
   dono_ao_vivo:()=>f.dono_dados().ao_vivo.map(v=>({...v,posicao:v.pausa?null:onde(rotas.find(r=>r.m===v.motorista_id&&!r.fim))})),
   minha_casa:()=>({nome:cl[0].nome,endereco:cl[0].endereco,status:'ativo',empresa:emp.nome,rondas:rondas.filter(r=>r.c===cl[0].id).map(r=>({em:r.em,modo:r.modo})).sort((a,b)=>b.em<a.em?-1:1)}),
   minha_rota(){const r=rotas.find(r=>r.m===m[0].id&&!r.fim),ss=s.filter(x=>x.motorista_id===m[0].id),fe={};if(r)rondas.filter(x=>x.rota===r.id).forEach(x=>{if(!fe[x.c]||fe[x.c]<x.em)fe[x.c]=x.em});
-   return{nome:m[0].nome,empresa:emp.nome,raio:emp.raio_m,raio_manual:emp.raio_manual_m,limite_pausa:emp.limite_pausa_min,setores:ss,casas:cl.filter(c=>c.status==='ativo'&&ss.some(x=>x.id===c.setor_id)),rota:r?{id:r.id,setor_id:r.s,inicio:r.inicio,pausa:r.pausa,feitas:fe,volta:r.volta||1,volta_desde:r.desde||null}:null}},
+   return{nome:m[0].nome,empresa:emp.nome,raio:emp.raio_m,raio_manual:emp.raio_manual_m,limite_pausa:emp.limite_pausa_min,setores:ss,casas:cl.filter(c=>c.status==='ativo'&&ss.some(x=>x.id===c.setor_id)).map(c=>({...c,app:true})),rota:r?{id:r.id,setor_id:r.s,inicio:r.inicio,pausa:r.pausa,feitas:fe,volta:r.volta||1,volta_desde:r.desde||null}:null}},
   enviar_eventos:({p_eventos})=>p_eventos.map(e=>{const r=acha(rotas,e.rota_id);
    if(e.tipo==='iniciar'){const n={id:e.id,m:m[0].id,s:e.setor_id,inicio:e.em,fim:null,pausa:null};rotas.push(n);reg(n,'inicio',e.em)}
    if(e.tipo==='volta'){const de=r.desde||'',k=new Set(rondas.filter(x=>x.rota===r.id&&x.em>de).map(x=>x.c)).size;reg(r,'volta',e.em,`${k} de ${cl.filter(c=>c.setor_id===r.s&&c.status==='ativo').length} casas`);r.volta=(r.volta||1)+1;r.desde=e.em}
    if(e.tipo==='pausar'){r.pausa={id:e.id,motivo:e.motivo,inicio:e.em};reg(r,'pausa',e.em,e.motivo)}
    if(e.tipo==='retomar'){reg(r,'retorno',e.em,r.pausa&&r.pausa.motivo);r.pausa=null}
    if(e.tipo==='encerrar'){r.fim=e.em;r.pausa=null;reg(r,'fim',e.em)}
+   if(e.tipo==='ocorrencia'){const c=acha(cl,e.cliente_id),n={portao:'Portão aberto',porta:'Porta ou janela aberta',cachorro:'Cachorro do lado de fora',muro:'Pessoa pulou o muro',suspeito:'Pessoa ou veículo suspeito',alarme:'Barulho ou alarme tocando',outro:'Ocorrência'}[e.ocorrencia];ocs.unshift({id:e.id,c:c.id,tipo:e.ocorrencia,nome:n,obs:e.obs,em:e.em,vista:false,endereco:c.endereco});reg(r,'ocorrencia',e.em,n+(e.obs?': '+e.obs:'')+'. '+c.endereco)}
    if(e.tipo==='ronda')rondas.push({id:e.id,rota:r.id,c:e.cliente_id,em:e.em,modo:e.modo});return{id:e.id,ok:true}}),
   dono_dados:()=>({empresa:emp,setores:s,motoristas:m,clientes:cl,ao_vivo:rotas.filter(r=>!r.fim).map(r=>{const x=rondas.filter(x=>x.rota===r.id&&x.em>(r.desde||'')).sort((a,b)=>b.em<a.em?-1:1),u=x[0],c=u&&acha(cl,u.c);return{motorista_id:r.m,setor_id:r.s,inicio:r.inicio,volta:r.volta||1,casas:new Set(x.map(y=>y.c)).size,pausa:r.pausa,ultima:u?{em:u.em,lat:c.lat,lng:c.lng,endereco:c.endereco}:null}})}),
   dono_empresa(a){Object.assign(emp,{nome:a.p_nome,raio_m:a.p_raio,limite_pausa_min:a.p_limite})},
