@@ -169,6 +169,8 @@ async function telaCadastro(){
 }
 
 // ───────── morador ─────────
+const avisoSuspensa='<section class="cartao vermelho"><h2>Empresa suspensa</h2><p>Não dá para iniciar rota nem aprovar cadastros. O SOS continua funcionando e nada foi apagado. Fale com o suporte do Ronda Certa para voltar.</p></section>';
+let suspensa=false;
 let abaM='inicio',conta=null,mpM=false;
 async function telaMorador(){
  const[ct,mp]=await Promise.all([opcional('minha_conta'),opcional('mp_situacao')]);conta=ct;mpM=!!mp?.conectado;itensMenu([['inicio','Início'],['pagar','Pagamentos',conta?.cobrancas.filter(k=>k.status==='aberta'&&k.vence<conta.hoje).length]],abaM,'abaM');
@@ -204,13 +206,14 @@ async function telaMotorista(){
  await enviar();
  if(!fila.length)try{R=await rpc('minha_rota');salvarFila()}catch(e){if(!(e instanceof SemRede))throw e;R=guarda.ler('rota:'+usuario.id)}
  else R=guarda.ler('rota:'+usuario.id)||R;
+ suspensa=!!await opcional('empresa_suspensa').catch(()=>false);
  if(!R)throw new SemRede('Conecte à internet para carregar suas casas pela primeira vez.');
  desenharMotorista();if(R.rota&&!R.rota.pausa)ligarGps();
  clearInterval(ciclo);ciclo=setInterval(()=>{enviar();baterGps();if(R&&!folha.innerHTML)atualizarMotorista()},15000);
 }
 function desenharMotorista(){
  const r=R.rota,setor=R.setores.find(s=>s.id===r?.setor_id);
- if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div>${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<section class="cartao"><div><h2>${esc(s.nome)}</h2><p class="suave">${n} ${n===1?'casa':'casas'}</p></div><button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n?'':'disabled'}>Iniciar rota</button></section>`}).join('')||'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();return}
+ if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div>${suspensa?avisoSuspensa:''}${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<section class="cartao"><div><h2>${esc(s.nome)}</h2><p class="suave">${n} ${n===1?'casa':'casas'}</p></div><button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n&&!suspensa?'':'disabled'}>Iniciar rota</button></section>`}).join('')||'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();return}
  tela.innerHTML=`<div class="linha"><div><h1>${esc(setor?.nome||'Rota')}</h1><p class="suave" id="tempo"></p></div><span class="et" id="gps"></span></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div class="mapa" id="mapaRota"></div>
  <div><div class="linha"><b id="cont"></b><span class="suave" id="pct"></span></div><div class="barra"><i id="prog"></i></div></div><section class="cartao" id="prox"></section>
  ${r.pausa?'<button class="ouro grande" data-a="retomar">Retomar rota</button>':`${demo?'<button class="ouro grande" data-a="simular">Simular a moto andando</button>':''}<button class="grande ${demo?'forte':'ouro'}" data-a="manual">Confirmar ronda manual</button><button class="grande forte" data-a="pausar">Pausar rota</button>`}<button data-a="pular" id="pular" hidden>Começar outra volta</button><button data-a="encerrar">Encerrar rota</button>`;
@@ -334,6 +337,7 @@ function menuDono(){
 async function telaDono(){
  clearInterval(ciclo);ciclo=null;[D,F,MP]=await Promise.all([rpc('dono_dados'),opcional('dono_financeiro'),opcional('mp_situacao')]);menuDono();
  mapa?.remove();mapa=null;const qual=aba;await({vivo:donoVivo,clientes:donoClientes,pagamentos:donoPagamentos,registros:donoRegistros,ajustes:donoAjustes})[aba]();
+ if(D.empresa.suspensa_em&&!$('#suspensa'))tela.firstElementChild.insertAdjacentHTML('afterend',`<div id="suspensa">${avisoSuspensa}</div>`);
  if(qual!=='vivo'||aba!=='vivo')return;
  let volta=0;clearInterval(ciclo);ciclo=setInterval(async()=>{if(folha.innerHTML||document.hidden)return;
   try{if(++volta%6===0){const n=await rpc('dono_dados');if(aba==='vivo'&&D){D=n;menuDono()}}const v=await aoVivo();if(aba==='vivo'&&$('#listaVivo'))pintarVivo(v)}catch(e){const x=$('#subVivo');if(x)x.textContent='Sem conexão. Tentando de novo…'}},demo?2000:8000);

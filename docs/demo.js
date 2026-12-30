@@ -37,6 +37,7 @@ window.Demo=(()=>{
   enviar_sos(a){sos.push({id:a.p_id,quem:0,mensagem:a.p_mensagem,lat:a.p_lat,lng:a.p_lng,em:new Date().toISOString(),indo:[]});log.push({rota:velha.id,em:sos.at(-1).em,tipo:'sos',detalhe:a.p_mensagem});setTimeout(()=>{const x=acha(sos,a.p_id);if(x&&!x.indo.includes('Renato'))x.indo.push('Renato')},5000)},
   alertas_abertos(){const dono=document.querySelector('#demo .on')?.dataset.v==='dono';return sos.map(a=>({...a,nome:'Carlos',telefone:'',meu:!dono,pode_encerrar:true,respondi:a.indo.includes('Dono')}))},
   responder_sos(a){acha(sos,a.p_id).indo.push('Dono')},encerrar_sos(a){sos.splice(sos.findIndex(x=>x.id===a.p_id),1)},
+  empresa_suspensa:()=>false,
   mp_situacao:()=>({conectado:mpLigado,desde:new Date().toISOString(),repetidos:[]}),dono_mp_desconectar(){mpLigado=false},
   dono_raio_manual(a){emp.raio_manual_m=a.p_metros},
   minha_posicao(a){minha={rota:a.p_rota,lat:a.p_lat,lng:a.p_lng,t:Date.now()}},
