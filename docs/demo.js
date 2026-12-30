@@ -63,5 +63,7 @@ window.Demo=(()=>{
    return l.map(x=>({...x,r:acha(rotas,x.rota)})).filter(x=>x.em>=de&&(!a.p_motorista||x.r.m===a.p_motorista)&&(!a.p_setor||x.r.s===a.p_setor)).map(x=>({em:x.em,tipo:x.tipo,detalhe:x.detalhe,motorista:acha(m,x.r.m).nome,setor:acha(s,x.r.s).nome})).sort((a,b)=>b.em<a.em?-1:1)}
  };
  const servidor=async(n,a)=>{if(n==='sos')return{};if(n==='mp-conectar'){mpLigado=true;return{}}const k=acha(cob,a.cobranca_id);if(k.status==='paga')return{pago:true};if(n==='mp-cartao')return{};pixEm[k.id]??=Date.now();if(Date.now()-pixEm[k.id]>6000){k.status='paga';k.paga_em=new Date().toISOString();k.forma='mercadopago';return{pago:true}}return{codigo:'CODIGO-PIX-DE-DEMONSTRACAO',valor:k.valor}};
- return{servidor,ruas,centro:c0,rpc:async(n,a={})=>JSON.parse(JSON.stringify(f[n](a)??null))};
+ // As mesmas ruas, cortadas nos cruzamentos, para o cálculo do caminho.
+ const malha=[];for(let i=0;i<6;i++){const h=[0],v=[0];for(let j=0;j<6;j++){h.push([+(c0[0]+i*.001).toFixed(6),+(c0[1]+j*.00144).toFixed(6)]);v.push([+(c0[0]+j*.001).toFixed(6),+(c0[1]+i*.00144).toFixed(6)])}malha.push(h,v)}
+ return{servidor,ruas,malha,centro:c0,rpc:async(n,a={})=>JSON.parse(JSON.stringify(f[n](a)??null))};
 })();

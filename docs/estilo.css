@@ -59,6 +59,7 @@ nav button{background:none;border-radius:0;min-height:60px;flex:1;max-width:160p
  main:has(#femp)>:nth-child(4){grid-area:2/2}main:has(#femp)>:nth-child(5){grid-area:3/2}
 }
 /* ───── mensalidades e menu com 5 itens ───── */
+.cam{stroke-linejoin:round;stroke-linecap:round}
 .bola{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:5px;vertical-align:middle;flex:none}.bola.verde{background:#1fa463}.bola.amarelo{background:#f2b705}.bola.vermelho{background:#d6392f}h1 .bola{width:16px;height:16px}
 nav .n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--ouro);color:#16232b;font:700 13px Barlow}
 @media(max-width:700px){nav button{position:relative;flex:1 1 auto;font-size:13px;padding:16px 2px 4px}nav .n{position:absolute;top:3px;left:50%;transform:translateX(-50%);min-width:17px;height:17px;font-size:12px}}
