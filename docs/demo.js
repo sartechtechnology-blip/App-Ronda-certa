@@ -38,6 +38,8 @@ window.Demo=(()=>{
   alertas_abertos(){const dono=document.querySelector('#demo .on')?.dataset.v==='dono';return sos.map(a=>({...a,nome:'Carlos',telefone:'',meu:!dono,pode_encerrar:true,respondi:a.indo.includes('Dono')}))},
   responder_sos(a){acha(sos,a.p_id).indo.push('Dono')},encerrar_sos(a){sos.splice(sos.findIndex(x=>x.id===a.p_id),1)},
   empresa_suspensa:()=>false,
+  sinal:()=>null,
+  dono_excluir_motorista(a){f.dono_motorista({p_id:a.p_id,p_status:'bloqueado'});acha(m,a.p_id).status='excluido'},
   mp_situacao:()=>({conectado:mpLigado,desde:new Date().toISOString(),repetidos:[]}),dono_mp_desconectar(){mpLigado=false},
   dono_raio_manual(a){emp.raio_manual_m=a.p_metros},
   minha_posicao(a){minha={rota:a.p_rota,lat:a.p_lat,lng:a.p_lng,t:Date.now()}},
