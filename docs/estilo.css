@@ -67,3 +67,8 @@ nav .n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding
 @media(max-width:400px){.tres b{font-size:17px}}
 .marca{display:flex;gap:10px;align-items:center;font-weight:400}.marca input{width:24px;min-height:24px;flex:none;accent-color:#16232b}
 @media(min-width:960px){main:has(>.tres){max-width:920px}}
+/* ───── SOS ───── */
+.perigo{background:#c8322b;color:#fff;letter-spacing:.02em}#sos:empty{display:none}#sos{position:sticky;top:0;z-index:6}
+.faixa{display:grid;width:100%;border-radius:0;background:#c8322b;color:#fff;text-align:left;padding:10px 16px;justify-items:start;place-items:start;border-bottom:1px solid #ffffff40;overflow-wrap:anywhere}.faixa span{font-weight:400}
+.recado{font-size:22px;font-weight:600;overflow-wrap:anywhere}textarea{font:16px Barlow,sans-serif;width:100%;padding:10px 12px;border:1px solid #8b9a9f;border-radius:10px;background:var(--campo);color:var(--tinta);resize:vertical}
+#push:empty{display:none}

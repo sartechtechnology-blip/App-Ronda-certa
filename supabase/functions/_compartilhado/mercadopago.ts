@@ -19,7 +19,7 @@ export function urlAutorizacao(estado: string, challenge: string) {
   })}`;
 }
 
-interface Tokens { access_token: string; refresh_token?: string; expires_in?: number; user_id?: number }
+interface Tokens { access_token: string; refresh_token?: string; expires_in?: number; user_id?: number; public_key?: string }
 async function token(corpo: Record<string, string>): Promise<Tokens> {
   const r = await fetch(`${API}/oauth/token`, {
     method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -35,18 +35,25 @@ export async function conectar(db: SupabaseClient, empresa: string, code: string
   const t = await token({ grant_type: "authorization_code", code, redirect_uri: urlRetorno(), code_verifier: verifier });
   if (!t.user_id) throw new Error("O Mercado Pago não informou a conta conectada");
   await rpc(db, "srv_mp_salvar", { p_empresa: empresa, p_mp_user: String(t.user_id), p_access: t.access_token, p_refresh: t.refresh_token ?? null, p_expira: venceEm(t) });
+  await guardarPublica(db, empresa, t);
+}
+async function guardarPublica(db: SupabaseClient, empresa: string, t: Tokens) {
+  if (t.public_key) await rpc(db, "srv_mp_publica", { p_empresa: empresa, p_chave: t.public_key }).catch((e) => console.error("chave pública", e.message));
 }
 
 /** Chave da empresa, renovada se estiver perto de vencer. */
-export async function conta(db: SupabaseClient, empresa: string | null, mpUser: string | null): Promise<{ token: string; mpUser: string } | null> {
+export async function conta(db: SupabaseClient, empresa: string | null, mpUser: string | null, comPublica = false): Promise<{ token: string; mpUser: string; publica?: string } | null> {
   const c = await rpc(db, "srv_mp_conta", { p_empresa: empresa, p_mp_user: mpUser });
   if (!c) return null;
-  if (c.refresh_token && c.expira_em && new Date(c.expira_em).getTime() - Date.now() < 3 * DIA) {
+  // Quem conectou antes do cartão existir ainda não tem a chave pública: ela vem na renovação.
+  const vencendo = c.expira_em && new Date(c.expira_em).getTime() - Date.now() < 3 * DIA;
+  if (c.refresh_token && (vencendo || (comPublica && !c.chave_publica))) {
     const t = await token({ grant_type: "refresh_token", refresh_token: c.refresh_token });
     await rpc(db, "srv_mp_salvar", { p_empresa: c.empresa_id, p_mp_user: c.mp_user_id, p_access: t.access_token, p_refresh: t.refresh_token ?? null, p_expira: venceEm(t) });
-    return { token: t.access_token, mpUser: c.mp_user_id };
+    await guardarPublica(db, c.empresa_id, t);
+    return { token: t.access_token, mpUser: c.mp_user_id, publica: t.public_key ?? c.chave_publica };
   }
-  return { token: c.access_token, mpUser: c.mp_user_id };
+  return { token: c.access_token, mpUser: c.mp_user_id, publica: c.chave_publica };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -89,12 +96,12 @@ export async function criarPix(chave: string, p: { cobranca: string; centavos: n
 }
 
 /** Pergunta ao Mercado Pago se foi pago. O aviso sozinho nunca dá baixa. */
-export async function consultar(chave: string, id: string): Promise<{ pago: boolean; referencia: string; centavos: number }> {
+export async function consultar(chave: string, id: string): Promise<{ pago: boolean; referencia: string; centavos: number; andamento: boolean }> {
   const pay = id.startsWith("pay_"), num = pay ? id.slice(4) : id;
   const r = await fetch(`${API}/v1/${pay ? "payments" : "orders"}/${encodeURIComponent(num)}`, { headers: { Authorization: `Bearer ${chave}`, Accept: "application/json" } });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Pagamento não encontrado no Mercado Pago: ${d.message ?? r.status}`);
-  return { pago: pay ? d.status === "approved" : d.status === "processed", referencia: String(d.external_reference ?? ""), centavos: Math.round(Number(pay ? d.transaction_amount : d.total_amount) * 100) };
+  return { pago: pay ? d.status === "approved" : d.status === "processed", referencia: String(d.external_reference ?? ""), centavos: Math.round(Number(pay ? d.transaction_amount : d.total_amount) * 100), andamento: /^(processing|action_required|in_process|pending)$/.test(String(d.status)) };
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -104,10 +111,53 @@ export async function confirmar(db: SupabaseClient, c: { token: string; mpUser: 
   return await rpc(db, "srv_cobranca_paga", { p_mp_user: c.mpUser, p_cobranca: o.referencia, p_ordem: id, p_valor: o.centavos });
 }
 
+export interface DadosCartao { token: string; bandeira: string; documento?: { type: string; number: string } }
+/** Cobra o cartão. Recebe só um código de uso único: o número foi digitado nos campos do próprio Mercado Pago. */
+export async function pagarCartao(chave: string, p: { cobranca: string; centavos: number; email: string } & DadosCartao): Promise<{ id: string; situacao: "pago" | "analise" }> {
+  const valor = (p.centavos / 100).toFixed(2);
+  const corpo = JSON.stringify({
+    type: "online", processing_mode: "automatic", total_amount: valor, external_reference: p.cobranca,
+    payer: { email: p.email, ...(p.documento ? { identification: p.documento } : {}) },
+    transactions: { payments: [{ amount: valor, payment_method: { id: p.bandeira, type: "credit_card", token: p.token, installments: 1 } }] },
+  });
+  // Mesma chave de repetição: se a primeira resposta se perder, a segunda traz o mesmo pagamento, sem cobrar de novo.
+  for (let vez = 0; vez < 2; vez++) {
+    let r: Response;
+    try {
+      r = await fetch(`${API}/v1/orders`, {
+        method: "POST", body: corpo, signal: AbortSignal.timeout(40_000),
+        headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${chave}`, "X-Idempotency-Key": `card-${p.cobranca}-${p.token}`.slice(0, 120) },
+      });
+    } catch { continue; }
+    if (r.status >= 500) continue;
+    const d = await r.json().catch(() => ({})), o = d.id ? d : d.data ?? {};
+    if (r.ok && o.id && o.status === "processed") return { id: String(o.id), situacao: "pago" };
+    if (r.ok && o.id && /^(processing|action_required)$/.test(o.status)) return { id: String(o.id), situacao: "analise" };
+    const t = JSON.stringify([o.transactions?.payments?.map((x: { status_detail?: string }) => x.status_detail), d.errors, o.status_detail]);
+    console.error("cartao", r.status, t);
+    throw new Error(
+      /insufficient/i.test(t) ? "O cartão não tem limite suficiente. Tente outro cartão ou pague por Pix."
+      : /bad_filled|security_code|card_number|expiration/i.test(t) ? "O cartão foi recusado. Confira número, validade e código de segurança."
+      : /call_for_authorize/i.test(t) ? "O banco pediu sua autorização. Fale com o banco do cartão e tente de novo."
+      : /high_risk|fraud/i.test(t) ? "O Mercado Pago recusou o cartão por segurança. Tente outro cartão ou pague por Pix."
+      : "O pagamento não foi aprovado. Tente outro cartão ou pague por Pix.");
+  }
+  throw new Error("O Mercado Pago não respondeu. Espere um minuto e confira se o pagamento aparece antes de tentar de novo.");
+}
+
+/** Cartão que ficou em análise: já resolveu? */
+export async function conferirCartao(db: SupabaseClient, c: { token: string; mpUser: string }, k: { mp_ordem: string | null; mp_codigo: string | null }): Promise<"pago" | "analise" | "nada"> {
+  if (!k.mp_ordem || k.mp_codigo) return "nada";
+  const o = await consultar(c.token, k.mp_ordem);
+  if (o.pago) return await confirmar(db, c, k.mp_ordem) ? "pago" : "nada";
+  return o.andamento ? "analise" : "nada";
+}
+
 /** Assinatura x-signature do aviso. */
 export async function assinaturaValida(req: Request, id: string): Promise<boolean> {
   const segredo = Deno.env.get("MP_WEBHOOK_SECRET")?.trim(), sig = req.headers.get("x-signature") ?? "";
-  if (!segredo) return true; // sem segredo configurado, vale só a consulta à API feita em seguida
+  // Sem segredo ou sem assinatura, vale a consulta à API feita em seguida: é ela que decide a baixa. Assinatura errada é recusada.
+  if (!segredo || !sig) return true;
   const p = Object.fromEntries(sig.split(",").map((x) => x.trim().split("=", 2)));
   if (!p.ts || !p.v1) return false;
   const rid = req.headers.get("x-request-id"), texto = `${id ? `id:${id.toLowerCase()};` : ""}${rid ? `request-id:${rid};` : ""}ts:${p.ts};`;

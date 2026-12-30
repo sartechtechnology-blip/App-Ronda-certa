@@ -14,3 +14,7 @@ verify_jwt = false
 # Chamada pelo servidor do Caixa Fácil, com chave própria.
 [functions.caixa-facil]
 verify_jwt = false
+[functions.mp-cartao]
+verify_jwt = false
+[functions.sos]
+verify_jwt = false

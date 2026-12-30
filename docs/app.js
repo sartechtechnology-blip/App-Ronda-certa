@@ -187,7 +187,7 @@ function moradorPagar(){
  const ab=conta.cobrancas.filter(k=>k.status==='aberta'||k.status==='informada'),fe=conta.cobrancas.filter(k=>k.status==='paga'||k.status==='dispensada').reverse(),px=conta.pix;
  tela.innerHTML=`<div><h1>Pagamentos</h1><p class="suave">${conta.valor==null?'A empresa ainda não definiu o valor da mensalidade.':conta.valor===0?'Você está isento da mensalidade.':`Mensalidade de ${reais(conta.valor)}, todo dia ${conta.dia}`}</p></div>
  ${ab.map(k=>{const e=sitCob(k,conta.hoje);return`<section class="cartao"><div class="linha"><div><h2>${mesBr(k.mes)}</h2><p class="suave">${k.vence<conta.hoje?'Venceu':'Vence'} dia ${dataBr(k.vence)}</p></div><span class="et ${e[1]}">${e[0]}</span></div><b class="valor">${reais(k.valor)}</b>
- ${k.status==='informada'?'<p>Você avisou que pagou. A empresa vai conferir e dar baixa.</p>':`${mpM?`<button class="ouro grande" data-a="pagarMp" data-id="${k.id}">Pagar com Pix</button>`:px?`<button class="ouro grande" data-a="copiarPix" data-id="${k.id}">Copiar código Pix</button>`:`<p>Combine o pagamento direto com ${esc(conta.empresa)}.</p>`}${mpM?'<p class="suave"><small>A baixa é automática. Pagou em dinheiro? Peça para a empresa registrar.</small></p>':`<button data-a="jaPaguei" data-id="${k.id}">Já paguei</button>`}`}</section>`}).join('')||(conta.valor?'<section class="cartao"><h2>Tudo em dia</h2><p class="suave">Nenhuma mensalidade em aberto.</p></section>':'')}
+ ${k.status==='informada'?'<p>Você avisou que pagou. A empresa vai conferir e dar baixa.</p>':`${mpM?`<button class="ouro grande" data-a="pagarMp" data-id="${k.id}">Pagar com Pix</button><button class="forte grande" data-a="pagarCartao" data-id="${k.id}">Pagar com cartão de crédito</button>`:px?`<button class="ouro grande" data-a="copiarPix" data-id="${k.id}">Copiar código Pix</button>`:`<p>Combine o pagamento direto com ${esc(conta.empresa)}.</p>`}${mpM?'<p class="suave"><small>Pagamento pelo Mercado Pago, com baixa automática. Pagou em dinheiro? Peça para a empresa registrar.</small></p>':`<button data-a="jaPaguei" data-id="${k.id}">Já paguei</button>`}`}</section>`}).join('')||(conta.valor?'<section class="cartao"><h2>Tudo em dia</h2><p class="suave">Nenhuma mensalidade em aberto.</p></section>':'')}
  ${px&&!mpM&&ab.some(k=>k.status==='aberta')?`<p class="suave"><small>No app do banco, escolha Pix copia e cola. Confira se o recebedor é <b>${esc(px.nome)}</b> antes de pagar. Chave: ${esc(px.chave)}</small></p>`:''}
  ${fe.length?`<section class="cartao lista"><h2>Histórico</h2>${fe.map(k=>`<div class="linha"><div><b>${mesBr(k.mes)}</b><small>${reais(k.valor)}${k.paga_em?`, pago em ${new Date(k.paga_em).toLocaleDateString('pt-BR')}`:''}</small></div><span class="et ${sitCob(k,conta.hoje)[1]}">${sitCob(k,conta.hoje)[0]}</span></div>`).join('')}</section>`:''}`;
 }
@@ -210,8 +210,8 @@ async function telaMotorista(){
 }
 function desenharMotorista(){
  const r=R.rota,setor=R.setores.find(s=>s.id===r?.setor_id);
- if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p>${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<section class="cartao"><div><h2>${esc(s.nome)}</h2><p class="suave">${n} ${n===1?'casa':'casas'}</p></div><button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n?'':'disabled'}>Iniciar rota</button></section>`}).join('')||'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="sair">Sair</button>'}`;rede();return}
- tela.innerHTML=`<div class="linha"><div><h1>${esc(setor?.nome||'Rota')}</h1><p class="suave" id="tempo"></p></div><span class="et" id="gps"></span></div><p id="rede"></p><div class="mapa" id="mapaRota"></div>
+ if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div>${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<section class="cartao"><div><h2>${esc(s.nome)}</h2><p class="suave">${n} ${n===1?'casa':'casas'}</p></div><button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n?'':'disabled'}>Iniciar rota</button></section>`}).join('')||'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();return}
+ tela.innerHTML=`<div class="linha"><div><h1>${esc(setor?.nome||'Rota')}</h1><p class="suave" id="tempo"></p></div><span class="et" id="gps"></span></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div class="mapa" id="mapaRota"></div>
  <div><div class="linha"><b id="cont"></b><span class="suave" id="pct"></span></div><div class="barra"><i id="prog"></i></div></div><section class="cartao" id="prox"></section>
  ${r.pausa?'<button class="ouro grande" data-a="retomar">Retomar rota</button>':`${demo?'<button class="ouro grande" data-a="simular">Simular a moto andando</button>':''}<button class="grande ${demo?'forte':'ouro'}" data-a="manual">Confirmar ronda manual</button><button class="grande forte" data-a="pausar">Pausar rota</button>`}<button data-a="pular" id="pular" hidden>Começar outra volta</button><button data-a="encerrar">Encerrar rota</button>`;
  abrirMapa('mapaRota');camadas=L.layerGroup().addTo(mapa);enquadrar(casasRota());atualizarMotorista();
@@ -237,6 +237,8 @@ function perto(){
  const ref=fresca()||(pos&&(!c||pos.em>=new Date(f[1])))?pos:c;if(!ref)return null;
  return casasRota().filter(x=>!feita(x)).map(x=>({...x,d:dist(ref,x)})).filter(x=>x.d<=(R.raio_manual??150)).sort((a,b)=>a.d-b.d);
 }
+// Posição para o SOS: a atual, se houver; senão pergunta ao celular por até 6 segundos.
+const onde=()=>fresca()?Promise.resolve({lat:pos.lat,lng:pos.lng}):demo||!navigator.geolocation?Promise.resolve(demo?{lat:Demo.centro[0]+.002,lng:Demo.centro[1]+.003}:null):new Promise(ok=>{const t=setTimeout(()=>ok(null),6500);navigator.geolocation.getCurrentPosition(x=>{clearTimeout(t);ok({lat:x.coords.latitude,lng:x.coords.longitude})},()=>{clearTimeout(t);ok(null)},{enableHighAccuracy:true,maximumAge:60000,timeout:6000})});
 function registrar(ev){fila.push({id:uuid(),em:new Date().toISOString(),...ev});salvarFila();enviar()}
 async function enviar(){
  if(enviando||!fila.length||(!demo&&!navigator.onLine))return;enviando=true;let recusou=false;
@@ -273,6 +275,54 @@ async function ligarGps(){
 async function telaAcesa(){try{trava=await navigator.wakeLock?.request('screen')}catch{}}
 function desligarGps(){if(vigia!=null)navigator.geolocation.clearWatch(vigia);vigia=null;trava?.release?.();trava=null;clearInterval(simula);simula=null;pos=null}
 
+// ───────── SOS da equipe ─────────
+// O motorista escreve o que houve; o dono e os outros motoristas recebem o alerta.
+// Com o app aberto, toca e abre na tela. Com o app fechado, chega como notificação do celular.
+let alertas=[],vistos=new Set(),sosPendente=null,cicloSos=null,som=null,papelSos=null,pushLigado=null;
+const barraSos=()=>{let e=$('#sos');if(!e){e=document.createElement('div');e.id='sos';document.body.insertBefore(e,tela)}return e};
+function tocar(){
+ try{navigator.vibrate?.([500,200,500,200,500])}catch{}
+ try{som??=new(window.AudioContext||window.webkitAudioContext)();som.resume();for(let i=0;i<8;i++){const o=som.createOscillator(),g=som.createGain(),t=som.currentTime+i*.35;o.type='square';o.frequency.value=i%2?660:990;g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(som.destination);o.start(t);o.stop(t+.32)}}catch{}
+}
+// O navegador só deixa tocar som depois do primeiro toque na tela.
+document.addEventListener('pointerdown',()=>{try{som??=new(window.AudioContext||window.webkitAudioContext)();som.resume()}catch{}},{once:true});
+function ligarSos(papel){
+ papelSos=papel;clearInterval(cicloSos);if(!demo){sosPendente=guarda.ler('sos:'+usuario.id);conferirPush()}
+ verSos();cicloSos=setInterval(()=>{if(sosPendente)mandarSos();else if(!document.hidden)verSos()},demo?3000:8000);
+}
+function desligarSos(){clearInterval(cicloSos);cicloSos=null;papelSos=null;alertas=[];sosPendente=null;pintarSos()}
+async function verSos(){
+ if(!papelSos)return;let l;try{l=await opcional('alertas_abertos')}catch{return}if(!l||!papelSos)return;
+ const novos=l.filter(a=>!a.meu&&!a.respondi&&!vistos.has(a.id));alertas=l;novos.forEach(a=>vistos.add(a.id));pintarSos();
+ if(novos.length){tocar();if(!$('#mapaPonto')&&!campoCartao)abrirSos(novos.at(-1).id)}
+}
+function pintarSos(){
+ const e=barraSos();e.innerHTML=(sosPendente?'<div class="faixa"><b>SOS ainda não enviado</b><span>Sem conexão. Tentando de novo. Se for urgente, ligue.</span></div>':'')+alertas.map(a=>`<button class="faixa" data-a="verSos" data-id="${a.id}"><b>${a.meu?'Seu SOS está ativo':`SOS: ${esc(a.nome)}`}</b><span>${esc(a.mensagem)}${a.indo.length?`. Indo: ${esc(a.indo.join(', '))}`:''}</span></button>`).join('');
+}
+function abrirSos(id){
+ const a=alertas.find(a=>a.id===id);if(!a)return avisar('Este SOS já foi encerrado');const tel=(a.telefone||'').replace(/[^\d+]/g,'');
+ abrir(`<h2>${a.meu?'Seu SOS':`SOS: ${esc(a.nome)}`}</h2><p class="recado">${esc(a.mensagem)}</p><p class="suave">${dia(a.em)}, ${hora(a.em)}. ${a.indo.length?`Indo ajudar: ${esc(a.indo.join(', '))}`:'Ninguém respondeu ainda.'}</p>
+ ${a.meu?'':a.respondi?'<p><b>Você avisou que está indo.</b></p>':`<button class="ouro grande" data-a="irSos" data-id="${a.id}">Estou indo</button>`}
+ ${!a.meu&&a.lat!=null?`<a class="bt forte" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${+a.lat},${+a.lng}">Ver caminho no mapa</a>`:''}${!a.meu&&a.lat==null?'<p class="suave">O celular dele não informou a posição.</p>':''}
+ ${!a.meu&&tel.length>=8?`<a class="bt" href="tel:${esc(tel)}">Ligar para ${esc(a.nome.split(' ')[0])}</a>`:''}${a.pode_encerrar?`<button class="vermelho" data-a="fimSos" data-id="${a.id}">Encerrar SOS</button>`:''}`);
+}
+async function mandarSos(){
+ const x=sosPendente;if(!x||x.indo)return;x.indo=true;
+ try{await rpc('enviar_sos',{p_id:x.id,p_mensagem:x.mensagem,p_lat:x.lat,p_lng:x.lng});sosPendente=null;if(!demo)guarda.por('sos:'+usuario.id,null);
+  servidor('sos',{acao:'avisar',alerta_id:x.id}).catch(()=>{});avisar('SOS enviado para o dono e os motoristas');await verSos()}
+ catch(e){x.indo=false;if(!(e instanceof SemRede)){sosPendente=null;if(!demo)guarda.por('sos:'+usuario.id,null);avisar(/schema cache/i.test(e.message)?'O SOS ainda não foi liberado. Ligue para a equipe.':'SOS não enviado: '+e.message)}pintarSos()}
+}
+// Notificação do celular (funciona com o app fechado).
+const temPush=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+async function conferirPush(){
+ try{if(!temPush()){pushLigado=false;return pintarPush()}
+  const s=await(await navigator.serviceWorker.ready).pushManager.getSubscription();pushLigado=!!s&&Notification.permission==='granted';
+  if(pushLigado)await guardarPush(s)}catch{pushLigado=false}pintarPush();
+}
+const guardarPush=s=>{const j=s.toJSON();return rpc('salvar_aparelho',{p_endereco:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth})};
+function pintarPush(){const e=$('#push');if(!e)return;const ios=/iPhone|iPad/.test(navigator.userAgent);
+ e.innerHTML=demo||pushLigado!==false?'':`<section class="cartao"><h2>Receber SOS com o app fechado</h2><p class="suave">${temPush()?Notification.permission==='denied'?'As notificações estão bloqueadas. Libere nas configurações do navegador para este site.':'Ative para o celular avisar quando um motorista pedir ajuda.':ios?'No iPhone: toque em Compartilhar, depois em Adicionar à Tela de Início, e abra o app por lá.':'Este navegador não recebe notificações. Use o Chrome.'}</p>${temPush()&&Notification.permission!=='denied'?'<button class="ouro" data-a="ativarPush">Ativar alertas</button>':''}</section>`}
+
 // ───────── dono ─────────
 let MP=null,F=null,filtroCob='abertas',D=null,filtroSetor='',fReg={dias:1,m:'',s:''};
 const setorNome=i=>D.setores.find(s=>s.id===i)?.nome||'Sem setor',motNome=i=>D.motoristas.find(s=>s.id===i)?.nome||'Sem motorista';
@@ -292,9 +342,9 @@ let motos=null;
 async function donoVivo(){
  const v=await aoVivo();motos=null;
  tela.innerHTML=`<div><h1>Ao vivo</h1><p class="suave" id="subVivo"></p></div>${D.clientes.length||v.length?'<div class="mapa" id="mapaVivo"></div>':'<section class="cartao"><h2>Comece por aqui</h2><p>1. Convide os motoristas em Ajustes.<br>2. Coloque um motorista em cada setor.<br>3. Convide ou cadastre os clientes.</p></section>'}
- <section class="cartao lista" id="listaVivo"></section><p class="suave"><small>A posição aparece com a rota andando e o app aberto no celular do motorista. Na pausa, ela não é compartilhada.</small></p>`;
+ <div id="push"></div><section class="cartao lista" id="listaVivo"></section><p class="suave"><small>A posição aparece com a rota andando e o app aberto no celular do motorista. Na pausa, ela não é compartilhada.</small></p>`;
  if($('#mapaVivo')){abrirMapa('mapaVivo');const cs=D.clientes.filter(c=>c.status==='ativo');cs.forEach(c=>ponto(c,'#8a9a9f',5).addTo(mapa));motos=new Map();enquadrar([...(cs.length?cs:D.clientes),...v.map(r=>r.posicao).filter(Boolean)])}
- pintarVivo(v);
+ pintarVivo(v);pintarPush();
 }
 // Situação do motorista: [texto, cor da etiqueta, cor no mapa]
 function situacao(r){
@@ -330,14 +380,14 @@ function donoPagamentos(){
  const l=filtroCob==='pagas'?F.cobrancas.filter(k=>k.status==='paga'||k.status==='dispensada').reverse():filtroCob==='atrasadas'?atr:[...conf,...ab.filter(k=>k.status==='aberta')];
  tela.innerHTML=`<div class="linha"><div><h1>Pagamentos</h1><p class="suave">${F.valor==null?'Defina o valor da mensalidade para começar':`${reais(F.valor)} para todos, vence dia ${F.dia}`}</p></div><button class="ouro" data-a="valorGeral">${F.valor==null?'Definir valor':'Mudar valor'}</button></div>
  <section class="cartao tres"><div><span class="suave">Recebido</span><b>${reais(F.recebido_mes)}</b></div><div><span class="suave">A receber</span><b>${soma(ab.filter(k=>!atr.includes(k)))}</b></div><div><span class="suave">Atrasado</span><b class="${atr.length?'txmal':''}">${soma(atr)}</b></div></section>
- ${MP?`<section class="cartao linha"><div><h2>Mercado Pago</h2><p class="suave">${MP.conectado?`Conectado desde ${new Date(MP.desde).toLocaleDateString('pt-BR')}. O cliente paga por Pix e a baixa é automática.`:'Conecte sua conta para a baixa ser automática. O Mercado Pago cobra a taxa dele por pagamento.'}</p></div><button class="${MP.conectado?'':'ouro'}" data-a="${MP.conectado?'mpSair':'mpConectar'}">${MP.conectado?'Desconectar':'Conectar'}</button></section>`:''}
+ ${MP?`<section class="cartao linha"><div><h2>Mercado Pago</h2><p class="suave">${MP.conectado?`Conectado desde ${new Date(MP.desde).toLocaleDateString('pt-BR')}. O cliente paga por Pix ou cartão e a baixa é automática.`:'Conecte sua conta para a baixa ser automática. O Mercado Pago cobra a taxa dele por pagamento.'}</p></div><button class="${MP.conectado?'':'ouro'}" data-a="${MP.conectado?'mpSair':'mpConectar'}">${MP.conectado?'Desconectar':'Conectar'}</button></section>`:''}
  <section class="cartao linha"><div><h2>${MP?.conectado?'Chave Pix reserva':'Pix para receber'}</h2><p class="suave">${F.pix.chave?`${esc(F.pix.nome)}, chave ${esc(F.pix.chave)}`:'Cadastre sua chave para o cliente pagar pelo app.'}</p></div><button class="${F.pix.chave?'':'ouro'}" data-a="pix">${F.pix.chave?'Editar':'Cadastrar'}</button></section>
  <div class="fichas">${[['abertas',`Em aberto (${ab.length})`],['atrasadas',`Atrasadas (${atr.length})`],['pagas','Pagas']].map(x=>`<button data-a="filtroCob" data-v="${x[0]}" class="${filtroCob===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
  <section class="cartao lista">${l.slice(0,300).map(k=>{const c=D.clientes.find(c=>c.id===k.cliente_id),e=MP?.repetidos?.includes(k.id)?['Pago 2 vezes','mal']:k.status==='informada'?['Conferir','av']:sitCob(k,F.hoje);return`<button class="item linha" data-a="cob" data-id="${k.id}"><div><b>${esc(c?.nome)}</b><small>${mesBr(k.mes)}, ${reais(k.valor)}</small><small>${k.status==='paga'?`Pago em ${new Date(k.paga_em).toLocaleDateString('pt-BR')}${k.forma?`, ${{pix:'Pix',dinheiro:'dinheiro',outro:'outro',mercadopago:'Mercado Pago'}[k.forma]}`:''}`:`Vence dia ${dataBr(k.vence)}`}</small></div><span class="et ${e[1]}">${e[0]}</span></button>`}).join('')||'<p class="vazio">Nada por aqui.</p>'}</section>`;
 }
 async function donoRegistros(){
  const l=await rpc('dono_registros',{p_dias:+fReg.dias,p_motorista:fReg.m||null,p_setor:fReg.s||null}),op=(a,v)=>a.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.nome)}</option>`).join('');
- const T={inicio:'Iniciou a rota',fim:'Encerrou a rota',pausa:'Pausou',retorno:'Voltou da pausa',volta:'Terminou uma volta'};
+ const T={inicio:'Iniciou a rota',fim:'Encerrou a rota',pausa:'Pausou',retorno:'Voltou da pausa',volta:'Terminou uma volta',sos:'Pediu SOS'};
  tela.innerHTML=`<div><h1>Registros</h1><p class="suave">As rondas não podem ser editadas nem apagadas.</p></div><div class="fichas">${[[1,'24 horas'],[7,'7 dias'],[30,'30 dias']].map(x=>`<button data-a="dias" data-v="${x[0]}" class="${+fReg.dias===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
  <div class="dupla"><label>Motorista<select id="fm"><option value="">Todos</option>${op(D.motoristas,fReg.m)}</select></label><label>Setor<select id="fs"><option value="">Todos</option>${op(D.setores,fReg.s)}</select></label></div>
  <section class="cartao lista">${l.map(x=>`<div class="linha"><div><b>${T[x.tipo]||esc(x.detalhe)}</b><small>${dia(x.em)}, ${hora(x.em)}. ${esc(x.motorista)}, ${esc(x.setor)}${T[x.tipo]&&x.detalhe?'. '+esc(x.detalhe):''}${x.recebida&&new Date(x.recebida)-new Date(x.em)>3e5?'. Enviado depois, sem internet':''}</small></div>${T[x.tipo]?'':etiqueta(x.tipo)}</div>`).join('')||'<p class="vazio">Nenhum registro neste período.</p>'}</section>${l.length>=500?'<p class="suave">Mostrando os 500 mais recentes. Use os filtros para ver outros.</p>':''}`;
@@ -355,13 +405,16 @@ function donoAjustes(){
 // ───────── janelas e botões ─────────
 const dias=v=>Array.from({length:28},(_,i)=>`<option ${i+1===v?'selected':''}>${i+1}</option>`).join('');
 const abrir=h=>{folha.innerHTML=`<div role="dialog" aria-modal="true">${h}<button data-a="fechar">Fechar</button></div>`;folha.querySelector('h2')?.setAttribute('tabindex','-1');folha.querySelector('h2')?.focus()};
-const fechar=()=>{if($('#mapaPonto')&&folha.contains($('#mapaPonto'))){mapa?.remove();mapa=null}folha.innerHTML=''};
+let campoCartao=null;
+const emAnalise=()=>abrir('<h2>Pagamento em análise</h2><p>O Mercado Pago está conferindo seu cartão. Não pague de novo: a confirmação aparece aqui quando sair.</p>');
+const carregarMp=()=>window.MercadoPago?Promise.resolve():new Promise((ok,no)=>{const x=document.createElement('script');x.src='https://sdk.mercadopago.com/js/v2';x.onload=ok;x.onerror=()=>{x.remove();no(Error('Não consegui abrir o Mercado Pago. Confira a internet.'))};document.head.append(x)});
+const fechar=()=>{if(campoCartao){try{campoCartao.unmount()}catch{}campoCartao=null}if($('#mapaPonto')&&folha.contains($('#mapaPonto'))){mapa?.remove();mapa=null}folha.innerHTML=''};
 const linkConvite=c=>location.origin+location.pathname+'?convite='+c;
 const A={
  fechar(){const m=!mapa||folha.contains($('#mapaPonto'));fechar();if(m&&D)return telaDono()},
  trocaLogin:b=>telaLogin(!!b.dataset.v),
  async esqueci(){const e=$('#login').email;if(!e.reportValidity())return;const r=await sb.auth.resetPasswordForEmail(e.value.trim(),{redirectTo:location.origin+location.pathname});if(r.error)throw Error('Não consegui enviar agora. Tente mais tarde.');avisar('Se houver uma conta, o link chega no e-mail.')},
- async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes de sair.')}desligarGps();await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
+ async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes de sair.')}desligarGps();desligarSos();try{const s=temPush()&&await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await rpc('remover_aparelho',{p_endereco:s.endpoint});await s.unsubscribe()}}catch{}await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
  aqui:()=>seletor.aqui(),
  async recarregar(){await telaMotorista();avisar('Casas atualizadas')},
  iniciar(b){R.rota={id:uuid(),setor_id:b.dataset.id,inicio:new Date().toISOString(),pausa:null,feitas:{},volta:1,volta_desde:null};dentro.clear();registrar({id:R.rota.id,tipo:'iniciar',setor_id:b.dataset.id,em:R.rota.inicio});desenharMotorista();ligarGps()},
@@ -384,8 +437,23 @@ const A={
  async copiar(b){try{await navigator.clipboard.writeText(b.dataset.v);avisar('Copiado')}catch{avisar('Segure o texto para copiar')}},
  abaM(b){abaM=b.dataset.v;scrollTo(0,0);return telaMorador()},
  async copiarPix(b){const k=conta.cobrancas.find(k=>k.id===b.dataset.id),t=codigoPix(conta.pix,k.valor);try{await navigator.clipboard.writeText(t);avisar('Código copiado. Cole no app do seu banco.')}catch{abrir(`<h2>Código Pix</h2><p>Segure o texto para copiar.</p><p class="link">${esc(t)}</p>`)}},
+ async pagarCartao(b){
+  const id=b.dataset.id,r=await servidor('mp-cartao',{cobranca_id:id,acao:'preparar'});
+  if(r.pago){avisar('Esta mensalidade já está paga');return telaMorador()}if(r.analise)return emAnalise();
+  if(demo)return avisar('Na demonstração, o cartão não abre');
+  await carregarMp();
+  abrir(`<h2>Pagar ${reais(r.valor)} no cartão</h2><p class="suave"><small>À vista, em campos seguros do Mercado Pago. O app não vê nem guarda o número do cartão.</small></p><div id="cartaoMp"><p class="vazio">Abrindo…</p></div><p class="txmal" id="erroCartao" role="alert"></p>`);
+  const erro=t=>{const e=$('#erroCartao');if(e){e.textContent=t;e.scrollIntoView({block:'nearest'})}};
+  campoCartao=await new MercadoPago(r.chave,{locale:'pt-BR'}).bricks().create('cardPayment','cartaoMp',{
+   initialization:{amount:r.valor/100,payer:{email:r.email}},
+   customization:{paymentMethods:{types:{excluded:['debit_card']},minInstallments:1,maxInstallments:1},visual:{hideFormTitle:true}},
+   callbacks:{onReady(){$('#cartaoMp .vazio')?.remove()},onError(e){if(e?.type==='critical')erro('Não consegui abrir os campos do cartão. Tente de novo ou pague por Pix.')},
+    async onSubmit(f){erro('');try{
+      const x=await servidor('mp-cartao',{cobranca_id:id,acao:'pagar',dados:{token:f.token,bandeira:f.payment_method_id,documento:f.payer?.identification}});
+      fechar();if(x.pago)avisar('Pagamento confirmado. Obrigado!');else emAnalise();await telaMorador();
+     }catch(e){erro(e instanceof SemRede?'A internet caiu durante o pagamento. Volte em Pagamentos e confira antes de tentar de novo.':e.message);throw e}}}});},
  async pagarMp(b){
-  const id=b.dataset.id,r=await servidor('mp-pix',{cobranca_id:id});if(r.pago){avisar('Esta mensalidade já está paga');return telaMorador()}
+  const id=b.dataset.id,r=await servidor('mp-pix',{cobranca_id:id});if(r.analise)return emAnalise();if(r.pago){avisar('Esta mensalidade já está paga');return telaMorador()}
   abrir(`<h2>Pagar ${reais(r.valor)} por Pix</h2><p>1. Copie o código.<br>2. No app do banco, escolha Pix copia e cola.<br>3. Volte aqui: a confirmação aparece sozinha.</p><button class="ouro grande" data-a="copiar" data-v="${esc(r.codigo)}">Copiar código Pix</button><p class="link">${esc(r.codigo)}</p><p class="suave" id="esperaPix" role="status">Aguardando o pagamento…</p>`);
   const fim=Date.now()+20*6e4;let ocupado=false;
   const ver=async()=>{if(!$('#esperaPix')||Date.now()>fim)return parar();if(ocupado||document.hidden)return;ocupado=true;
@@ -413,6 +481,14 @@ const A={
    fechar();avisar(c?.status==='pendente'?'Cliente aprovado':'Salvo');await telaDono()},f.querySelector('.ouro'))}},
  async desativar(b){const c=D.clientes.find(x=>x.id===b.dataset.id);await rpc('dono_cliente',{p_id:c.id,p_nome:c.nome,p_telefone:c.telefone,p_endereco:c.endereco,p_lat:c.lat,p_lng:c.lng,p_setor:c.setor_id,p_status:'inativo',p_documento:null});fechar();avisar('Cliente desativado. O histórico continua guardado.');await telaDono()},
  async motorista(b){if(b.dataset.v==='bloqueado'&&!b.dataset.certo){b.dataset.certo=1;b.textContent='Confirmar';return avisar('Bloquear encerra a rota aberta e tira o motorista dos setores.')}await rpc('dono_motorista',{p_id:b.dataset.id,p_status:b.dataset.v});await telaDono()},
+ sos(){const at=alertas.find(a=>a.meu);if(at)return abrirSos(at.id);abrir(`<h2>Pedir ajuda à equipe</h2><p class="suave">O dono e todos os motoristas recebem sua mensagem e sua localização, mesmo se você estiver em pausa.</p><form id="fsos"><label>O que aconteceu?<textarea name="msg" rows="3" maxlength="300" required placeholder="Ex.: furou o pneu"></textarea></label><div class="fichas">${['Furou o pneu','Moto quebrou','Acidente','Preciso de apoio'].map(m=>`<button type="button" data-a="fraseSos" data-v="${m}">${m}</button>`).join('')}</div><button class="perigo grande">Enviar SOS</button></form><p class="suave"><small>Em emergência com risco de vida, ligue 190 (polícia), 192 (SAMU) ou 193 (bombeiros).</small></p>`);
+  $('#fsos').onsubmit=e=>{e.preventDefault();const m=e.target.msg.value.trim();if(!m)return;e.target.querySelector('.perigo').disabled=true;onde().then(q=>{sosPendente={id:uuid(),mensagem:m,lat:q?.lat??null,lng:q?.lng??null};if(!demo)guarda.por('sos:'+usuario.id,sosPendente);fechar();return mandarSos()})}},
+ fraseSos(b){const t=$('#fsos').msg;t.value=b.dataset.v;t.focus()},verSos:b=>abrirSos(b.dataset.id),
+ async irSos(b){await rpc('responder_sos',{p_id:b.dataset.id});await verSos();avisar('A equipe sabe que você está indo');abrirSos(b.dataset.id)},
+ async fimSos(b){await rpc('encerrar_sos',{p_id:b.dataset.id});fechar();avisar('SOS encerrado');await verSos()},
+ async ativarPush(){if(await Notification.requestPermission()!=='granted'){pintarPush();throw Error('Sem a permissão, o alerta só aparece com o app aberto')}
+  const{chave}=await servidor('sos',{acao:'chave'}),k=Uint8Array.from(atob(chave.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),g=(await navigator.serviceWorker.ready).pushManager;
+  await(await g.getSubscription())?.unsubscribe();await guardarPush(await g.subscribe({userVisibleOnly:true,applicationServerKey:k}));pushLigado=true;pintarPush();avisar('Alertas ativados neste aparelho')},
  setor(b){const s=D.setores.find(x=>x.id===b.dataset.id);abrir(`<h2>${s?'Editar setor':'Novo setor'}</h2><form id="fset"><label>Nome do setor<input name="nome" value="${esc(s?.nome)}" placeholder="Bairro ou nome do motorista" maxlength="60" required></label><label>Motorista responsável<select name="mot"><option value="">Nenhum</option>${D.motoristas.filter(m=>m.status==='ativo').map(m=>`<option value="${m.id}" ${m.id===s?.motorista_id?'selected':''}>${esc(m.nome)}</option>`).join('')}</select></label><button class="ouro grande">Salvar</button></form>`);
   $('#fset').onsubmit=e=>{e.preventDefault();const f=e.target;tentar(async()=>{await rpc('dono_setor',{p_id:s?.id||null,p_nome:f.nome.value,p_motorista:f.mot.value||null});fechar();await telaDono()},f.querySelector('.ouro'))}},
  papel(b){papel=b.dataset.v;return iniciar()}
@@ -425,15 +501,16 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&vigia!=nu
 
 // ───────── início ─────────
 let papel='dono';
-function limpar(){clearInterval(ciclo);ciclo=null;desligarGps();mapa?.remove();mapa=null;nav.innerHTML='';fechar();document.body.classList.remove('noite')}
+function limpar(){desligarSos();clearInterval(ciclo);ciclo=null;desligarGps();mapa?.remove();mapa=null;nav.innerHTML='';fechar();document.body.classList.remove('noite')}
 async function iniciar(){
  limpar();D=null;
- if(demo){$('#demo').innerHTML=`<p style="max-width:608px;margin:0 auto 4px"><small>Demonstração com dados inventados. Ver como:</small></p><div class="fichas">${[['dono','Dono'],['motorista','Motorista'],['cliente','Morador']].map(x=>`<button data-a="papel" data-v="${x[0]}" class="${papel===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>`;return({dono:telaDono,motorista:telaMotorista,cliente:telaMorador})[papel]()}
+ if(demo){$('#demo').innerHTML=`<p style="max-width:608px;margin:0 auto 4px"><small>Demonstração com dados inventados. Ver como:</small></p><div class="fichas">${[['dono','Dono'],['motorista','Motorista'],['cliente','Morador']].map(x=>`<button data-a="papel" data-v="${x[0]}" class="${papel===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>`;await({dono:telaDono,motorista:telaMotorista,cliente:telaMorador})[papel]();if(papel!=='cliente')ligarSos(papel);return}
  if(!usuario)return telaLogin();
  let p;try{p=await rpc('meu_perfil');guarda.por('perfil:'+usuario.id,p)}catch(e){p=e instanceof SemRede&&guarda.ler('perfil:'+usuario.id);if(!p)throw e}
  if(!p.papel)return telaCadastro();guarda.por('convite',null);
  if(p.falta_documento&&navigator.onLine)return telaDocumento(p);
  if(p.papel!=='dono'&&p.status!=='ativo'){tela.innerHTML=`<h1>${p.status==='pendente'?'Cadastro enviado':'Acesso desativado'}</h1><p>${p.status==='pendente'?'A empresa de ronda precisa aprovar seu cadastro.':'Fale com a empresa de ronda.'}</p><button class="ouro" data-a="tentarDeNovo">Verificar de novo</button><button data-a="sair">Sair</button>`;return}
+ if(p.papel!=='cliente')ligarSos(p.papel);
  return({dono:telaDono,motorista:telaMotorista,cliente:telaMorador})[p.papel]();
 }
 A.tentarDeNovo=()=>partir();

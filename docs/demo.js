@@ -25,7 +25,7 @@ window.Demo=(()=>{
   if(k){k.valor=vale(c);k.vence=v;k.mes=v.slice(0,8)+'01'}else if(!cob.some(k=>k.c===c.id&&k.mes.slice(0,7)===v.slice(0,7)))cob.push({id:id(),c:c.id,mes:v.slice(0,8)+'01',valor:vale(c),vence:v,status:'aberta'})});
  emDia();cl.filter(c=>c.status==='ativo'&&vale(c)).forEach((c,i)=>[1,2].forEach(n=>{const p=prox(c),x=new Date(p+'T12:00Z');x.setUTCMonth(x.getUTCMonth()-n);const v=x.toISOString().slice(0,10),paga=!(n===1&&(i===2||i===5));cob.push({id:id(),c:c.id,mes:v.slice(0,8)+'01',valor:vale(c),vence:v,status:n===1&&i===5?'informada':paga?'paga':'aberta',paga_em:paga?v+'T15:00:00Z':null,forma:paga?'pix':null})}));
  const verCob=k=>({id:k.id,cliente_id:k.c,mes:k.mes,valor:k.valor,vence:k.vence,status:k.status,paga_em:k.paga_em||null,forma:k.forma||null}),porVenc=(a,b)=>a.vence<b.vence?-1:1;
- let minha=null,mpLigado=false,pixEm={};const onde=r=>{if(r.m===m[0].id)return minha&&minha.rota===r.id?{lat:minha.lat,lng:minha.lng,ha_s:Math.floor((Date.now()-minha.t)/1000)}:null;const t=Date.now()/60000%2,k=t<1?t:2-t;return{lat:c0[0]+.001,lng:c0[1]+.0006+k*.005,ha_s:2}};
+ const sos=[];let minha=null,mpLigado=false,pixEm={};const onde=r=>{if(r.m===m[0].id)return minha&&minha.rota===r.id?{lat:minha.lat,lng:minha.lng,ha_s:Math.floor((Date.now()-minha.t)/1000)}:null;const t=Date.now()/60000%2,k=t<1?t:2-t;return{lat:c0[0]+.001,lng:c0[1]+.0006+k*.005,ha_s:2}};
  const f={
   dono_financeiro(){emDia();return{...fin,hoje:hojeD(),recebido_mes:cob.filter(k=>k.status==='paga'&&k.paga_em.slice(0,7)===hojeD().slice(0,7)).reduce((t,k)=>t+k.valor,0),clientes:Object.fromEntries(cl.map(c=>[c.id,proprio[c.id]||{valor:null,dia:null}])),cobrancas:cob.map(verCob).sort(porVenc)}},
   dono_mensalidade_geral(a){fin.valor=a.p_valor;fin.dia=a.p_dia;if(a.p_todos)Object.keys(proprio).forEach(k=>delete proprio[k]);emDia()},
@@ -34,6 +34,9 @@ window.Demo=(()=>{
   dono_cobranca(a){const k=acha(cob,a.p_id);k.status={pagar:'paga',reabrir:'aberta',dispensar:'dispensada'}[a.p_acao];k.paga_em=a.p_acao==='pagar'?new Date().toISOString():null;k.forma=a.p_forma},
   minha_conta(){emDia();return{empresa:emp.nome,valor:vale(cl[0]),dia:diaDe(cl[0]),hoje:hojeD(),pix:fin.pix,cobrancas:cob.filter(k=>k.c===cl[0].id).map(verCob).sort(porVenc)}},
   informar_pagamento(a){acha(cob,a.p_id).status='informada'},
+  enviar_sos(a){sos.push({id:a.p_id,quem:0,mensagem:a.p_mensagem,lat:a.p_lat,lng:a.p_lng,em:new Date().toISOString(),indo:[]});log.push({rota:velha.id,em:sos.at(-1).em,tipo:'sos',detalhe:a.p_mensagem});setTimeout(()=>{const x=acha(sos,a.p_id);if(x&&!x.indo.includes('Renato'))x.indo.push('Renato')},5000)},
+  alertas_abertos(){const dono=document.querySelector('#demo .on')?.dataset.v==='dono';return sos.map(a=>({...a,nome:'Carlos',telefone:'',meu:!dono,pode_encerrar:true,respondi:a.indo.includes('Dono')}))},
+  responder_sos(a){acha(sos,a.p_id).indo.push('Dono')},encerrar_sos(a){sos.splice(sos.findIndex(x=>x.id===a.p_id),1)},
   mp_situacao:()=>({conectado:mpLigado,desde:new Date().toISOString(),repetidos:[]}),dono_mp_desconectar(){mpLigado=false},
   dono_raio_manual(a){emp.raio_manual_m=a.p_metros},
   minha_posicao(a){minha={rota:a.p_rota,lat:a.p_lat,lng:a.p_lng,t:Date.now()}},
@@ -56,6 +59,6 @@ window.Demo=(()=>{
   dono_registros(a){const l=[...log,...rondas.map(x=>({rota:x.rota,em:x.em,tipo:x.modo,detalhe:acha(cl,x.c).endereco}))],de=ha(a.p_dias*1440);
    return l.map(x=>({...x,r:acha(rotas,x.rota)})).filter(x=>x.em>=de&&(!a.p_motorista||x.r.m===a.p_motorista)&&(!a.p_setor||x.r.s===a.p_setor)).map(x=>({em:x.em,tipo:x.tipo,detalhe:x.detalhe,motorista:acha(m,x.r.m).nome,setor:acha(s,x.r.s).nome})).sort((a,b)=>b.em<a.em?-1:1)}
  };
- const servidor=async(n,a)=>{if(n==='mp-conectar'){mpLigado=true;return{}}const k=acha(cob,a.cobranca_id);if(k.status==='paga')return{pago:true};pixEm[k.id]??=Date.now();if(Date.now()-pixEm[k.id]>6000){k.status='paga';k.paga_em=new Date().toISOString();k.forma='mercadopago';return{pago:true}}return{codigo:'CODIGO-PIX-DE-DEMONSTRACAO',valor:k.valor}};
+ const servidor=async(n,a)=>{if(n==='sos')return{};if(n==='mp-conectar'){mpLigado=true;return{}}const k=acha(cob,a.cobranca_id);if(k.status==='paga')return{pago:true};if(n==='mp-cartao')return{};pixEm[k.id]??=Date.now();if(Date.now()-pixEm[k.id]>6000){k.status='paga';k.paga_em=new Date().toISOString();k.forma='mercadopago';return{pago:true}}return{codigo:'CODIGO-PIX-DE-DEMONSTRACAO',valor:k.valor}};
  return{servidor,ruas,centro:c0,rpc:async(n,a={})=>JSON.parse(JSON.stringify(f[n](a)??null))};
 })();
