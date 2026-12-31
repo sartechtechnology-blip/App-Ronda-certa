@@ -440,8 +440,18 @@ function menuDono(){
  const pend=D.clientes.filter(c=>c.status==='pendente').length,pm=D.motoristas.filter(c=>c.status==='pendente').length;
  itensMenu([['vivo','Ao vivo',0,bolinha()],['clientes','Clientes',pend],['pagamentos','Pagamentos',F?.cobrancas.filter(k=>k.status==='informada').length],['registros','Registros',semSalvar()?'!':0],['ajustes','Ajustes',pm]],aba,'aba');
 }
+// A pasta já foi escolhida, mas o navegador quer confirmar o acesso: pede no primeiro toque, uma vez por visita.
+let pedirPasta=false,jaPediu=false;
+document.addEventListener('click',e=>{
+ if(!pedirPasta||jaPediu||!usuario||['pasta','liberarPasta','backup','sair'].includes(e.target.closest('[data-a]')?.dataset.a))return;jaPediu=true;
+ Arquivo.liberar(usuario.id).then(async()=>{pedirPasta=false;if(aba==='registros'&&$('nav')&&!folha.innerHTML)await donoRegistros();else{await arquivar();await cartaoBackup()}}).catch(()=>{});
+},true);
 async function telaDono(){
- clearInterval(ciclo);ciclo=null;let g;[g,D,F,MP]=await Promise.all([opcional('sinal'),rpc('dono_dados'),opcional('dono_financeiro'),opcional('mp_situacao')]);sinalD=g?.d;acender(g?.v);menuDono();
+ clearInterval(ciclo);ciclo=null;let g;[g,D,F,MP]=await Promise.all([opcional('sinal'),rpc('dono_dados'),opcional('dono_financeiro'),opcional('mp_situacao')]);sinalD=g?.d;acender(g?.v);
+ const pastaAgora=demo||!Arquivo.pode?'nao':await Arquivo.estado(usuario.id).catch(()=>'nao');pedirPasta=pastaAgora==='pedir';
+ // Empresa que nunca salvou nada: a pasta faz parte do cadastro.
+ if(pastaAgora==='sem'&&D.empresa.registros_ate===null){mapa?.remove();mapa=null;itensMenu([],aba,'aba');tela.innerHTML='<h1>Falta só a pasta</h1><section class="cartao"><h2>Escolha onde guardar o backup</h2><p>Os registros, clientes e pagamentos da empresa ficam guardados nesta pasta do seu aparelho. É obrigatório escolher para continuar.</p><p class="suave">Dentro de Downloads, crie uma pasta chamada Ronda Certa e escolha ela. Você escolhe uma vez só e pode trocar depois em Ajustes.</p><button class="ouro grande" data-a="pasta" data-v="cadastro">Escolher pasta</button></section><button data-a="sair">Sair</button>';return}
+ menuDono();
  mapa?.remove();mapa=null;const qual=aba;await({vivo:donoVivo,clientes:donoClientes,pagamentos:donoPagamentos,registros:donoRegistros,ajustes:donoAjustes})[aba]();
  if(D.empresa.suspensa_em&&!$('#suspensa'))tela.firstElementChild.insertAdjacentHTML('afterend',`<div id="suspensa">${avisoSuspensa}</div>`);
  if(qual!=='vivo'||aba!=='vivo')return;
@@ -512,7 +522,7 @@ async function pegarBackup(){const v=await Arquivo.situacao(usuario.id),x=await 
 let bkAberto=null;
 async function cartaoBackup(){
  const c=$('#bk');if(!c)return;const m=await Arquivo.estado(usuario.id).catch(()=>'nao'),v=await Arquivo.situacao(usuario.id).catch(()=>null),p=m==='ok'?await Arquivo.nome(usuario.id):'';
- c.innerHTML=`<div class="linha topo"><h2>Backup geral</h2></div><div class="corpobk"><p>Clientes, setores, motoristas, mensalidades e registros, tudo junto na sua pasta${p?' <b>'+esc(p)+'</b>':''}.</p><p class="suave">${m==='nao'?'Este navegador não salva em pasta. Baixe o arquivo e guarde.':m==='ok'?(v?.em?`Último backup: ${dia(v.em)}, ${hora(v.em)}. `:'Nenhum backup ainda. ')+'Com o app aberto, ele se atualiza sozinho.':m==='pedir'?'O navegador precisa da sua permissão para salvar na pasta.':'Escolha a pasta para começar.'}</p><button class="ouro" data-a="backup" data-v="${m}">${{ok:'Fazer backup agora',nao:'Baixar backup',pedir:'Liberar pasta',sem:'Escolher pasta'}[m]}</button><button data-a="restaurar">Restaurar backup</button></div>`;
+ c.innerHTML=`<div class="linha topo"><h2>Backup geral</h2></div><div class="corpobk"><p>Clientes, setores, motoristas, mensalidades e registros, tudo junto na sua pasta${p?' <b>'+esc(p)+'</b>':''}.</p><p class="suave">${m==='nao'?'Este navegador não salva em pasta. Baixe o arquivo e guarde.':m==='ok'?(v?.em?`Último backup: ${dia(v.em)}, ${hora(v.em)}. `:'Nenhum backup ainda. ')+'Com o app aberto, ele se atualiza sozinho.':m==='pedir'?'O navegador precisa da sua permissão para salvar na pasta.':'Escolha a pasta para começar.'}</p><button class="ouro" data-a="backup" data-v="${m}">${{ok:'Fazer backup agora',nao:'Baixar backup',pedir:'Liberar pasta',sem:'Escolher pasta'}[m]}</button><button data-a="restaurar">Restaurar backup</button>${m==='ok'||m==='pedir'?'<button data-a="pasta" data-v="ajustes">Trocar pasta</button>':''}</div>`;
 }
 async function arquivarSozinho(){if(demo||document.hidden||Date.now()-ultimoArquivo<18e5)return;ultimoArquivo=Date.now();try{if(await Arquivo.estado(usuario.id)==='ok')await arquivar()}catch{}}
 async function donoRegistros(){
@@ -648,7 +658,7 @@ const A={
  excluirMot(b){const m=D.motoristas.find(x=>x.id===b.dataset.id);abrir(`<h2>Excluir ${esc(m.nome)}?</h2><p>Ele perde o acesso ao app, sai dos setores e a rota aberta é encerrada. Telefone e CPF são apagados.</p><p class="suave">As rondas já feitas continuam nos registros, com o nome dele. Se for só por um tempo, use Bloquear.</p><div class="dupla"><button data-a="fechar">Cancelar</button><button class="vermelho" data-a="excluirMot2" data-id="${m.id}">Continuar</button></div>`)},
  excluirMot2(b){const m=D.motoristas.find(x=>x.id===b.dataset.id);abrir(`<h2>Tem certeza?</h2><p>Excluir <b>${esc(m.nome)}</b> não tem como desfazer. Para voltar, ele precisa de um convite novo.</p><button class="vermelho grande" data-a="excluirMot3" data-id="${m.id}">Sim, excluir de vez</button><button class="grande" data-a="fechar">Não excluir</button>`)},
  async excluirMot3(b){const meu=b.dataset.id===eu?.id;await rpc('dono_excluir_motorista',{p_id:b.dataset.id});fechar();avisar('Motorista excluído');await(meu?iniciar():telaDono())},
- async pasta(){await Arquivo.escolher(usuario.id);await donoRegistros()},
+ async pasta(b){const v=b.dataset.v;await Arquivo.escolher(usuario.id);if(v==='cadastro'){await arquivar();return telaDono()}if(v==='ajustes'){await arquivar();avisar('Pasta trocada. O backup já está nela.');return cartaoBackup()}await donoRegistros()},
  async backup(b){const v=b.dataset.v;
   if(v==='nao'){const x=await rpc('dono_backup',{p_hash:null}),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x.dados)],{type:'application/json'}));a.download=`backup-ronda-certa-${new Date().toLocaleDateString('en-CA')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return}
   if(v==='sem')await Arquivo.escolher(usuario.id);if(v==='pedir')await Arquivo.liberar(usuario.id);

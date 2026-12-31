@@ -88,7 +88,7 @@ const Arquivo=(()=>{
  const tabela=l=>'\ufeff'+l.map(x=>x.map(cel).join(';')).join('\r\n');
  const sincronizar=(u,rpc)=>rodando??=(async()=>{try{await rodar(u,rpc)}finally{rodando=null}})();
  async function lista(u,dias){const de=Date.now()-dias*864e5,l=[];for(const k of(await chaves(u)).reverse()){if(new Date(k.slice(-10)+'T23:59:59-03:00').getTime()<de)break;l.push(...(await ler(k)).l.filter(x=>new Date(x.em).getTime()>=de).reverse())}return l}
- // Ao sair da conta, a cópia do navegador é apagada. As planilhas da pasta ficam.
- async function limpar(u){for(const k of await chaves(u))await tirar(k);for(const x of[':em',':pasta',':cli',':bk'])await tirar(u+x)}
+ // Ao sair da conta, a cópia do navegador é apagada. As planilhas e a escolha da pasta ficam: ela só muda em Ajustes.
+ async function limpar(u){for(const k of await chaves(u))await tirar(k);for(const x of[':em',':cli',':bk'])await tirar(u+x)}
  return{pode,estado,escolher,liberar,nome,sincronizar,salvar,lista,limpar,planilha,tabela,unir,situacao,copias,abrirCopia};
 })();
