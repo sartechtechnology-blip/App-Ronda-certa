@@ -54,15 +54,41 @@ const Arquivo=(()=>{
    }
    // Dias que só existem na pasta (computador novo ou conta que saiu e voltou).
    for(const n of ds){const dia=n.match(/^registros-(\d{4}-\d\d-\d\d)\.json$/)?.[1];if(!dia||local.has(dia)||!cs.has(csv(dia)))continue;const l=await lerJson(d,n);if(l.length)await por(u+':dia:'+dia,{l,srv:-1,salvo:l.length,aqui:c.name})}
-   if(e.clientes&&(!cs.has('clientes.csv')||await ler(u+':cli')!==e.clientes)){await gravar(c,'clientes.csv',e.clientes);await por(u+':cli',e.clientes)}
+   if(e.backup)await copiar(u,c,d,cs,ds,e.backup);
    return true;
   }catch(x){if(x.name==='NotFoundError'){await tirar(u+':pasta');throw Error('A pasta dos registros não existe mais. Escolha outra.')}throw Error('Não consegui salvar na pasta. Feche a planilha se ela estiver aberta e tente de novo.')}
+ }
+ // Backup geral: planilhas para ler e uma cópia por dia em "dados", para restaurar. Guarda as 60 mais novas.
+ const ehBk=n=>/^backup-\d{4}-\d\d-\d\d.*\.json$/.test(n),hoje=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+ async function copiar(u,c,d,cs,ds,b){
+  const pl=planilhasBackup(b.dados),nb=`backup-${hoje()}.json`,sit=await ler(u+':bk'),mudou=sit?.hash!==b.hash||sit?.aqui!==c.name;
+  for(const[n,t]of Object.entries(pl))if(mudou||!cs.has(n))await gravar(c,n,t);
+  if(mudou||!ds.has(nb)){
+   // Sumiu cliente ou setor desde a última cópia de hoje: guarda a anterior também.
+   if(ds.has(nb)){const v=await lerBackup(d,nb),q=x=>x.clientes.filter(k=>k.status!=='excluido').length+x.setores.length;if(v&&q(v)>q(b.dados)){const n=`backup-${hoje()}-antes-${new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replace(/:/g,'')}.json`;await gravar(d,n,JSON.stringify(v));ds.add(n)}}
+   await gravar(d,nb,JSON.stringify(b.dados));ds.add(nb);
+   for(const n of[...ds].filter(ehBk).sort().reverse().slice(60))await d.removeEntry(n);
+  }
+  await por(u+':bk',{...b,aqui:c.name,em:Date.now()});
+ }
+ async function lerBackup(d,n){try{const x=JSON.parse(await(await(await d.getFileHandle(n)).getFile()).text());return x?.app==='ronda-certa'&&Array.isArray(x.clientes)&&Array.isArray(x.setores)?x:null}catch{return null}}
+ const situacao=u=>ler(u+':bk');
+ async function copias(u,e){if(await estado(u)!=='ok')return[];const{d}=await abrirPastas(u,e);return[...await nomes(d)].filter(ehBk).sort().reverse()}
+ async function abrirCopia(u,e,n){const x=await lerBackup((await abrirPastas(u,e)).d,n);if(!x)throw Error('Esta cópia está danificada. Escolha outra.');return x}
+ const doc=d=>d.length===11?d.replace(/(.{3})(.{3})(.{3})(.{2})/,'$1.$2.$3-$4'):d.replace(/(.{2})(.{3})(.{3})(.{4})(.{2})/,'$1.$2.$3/$4-$5');
+ function planilhasBackup(b){
+  const di=v=>(v/100).toFixed(2).replace('.',','),dt=v=>v?v.slice(0,10).split('-').reverse().join('/'):'',set=Object.fromEntries(b.setores.map(s=>[s.id,s.nome])),mot=Object.fromEntries(b.motoristas.map(m=>[m.id,m.nome])),cli=Object.fromEntries(b.clientes.map(c=>[c.id,c]));
+  return{
+   'clientes.csv':tabela([['Nome','Telefone','CPF ou CNPJ','Endereço','Setor','Situação','Mensalidade','Dia do vencimento','Latitude','Longitude'],...b.clientes.filter(c=>c.status!=='excluido').map(c=>[c.nome,c.telefone,c.documento?doc(c.documento):'',c.endereco,set[c.setor_id],{ativo:'Ativo',pendente:'Aguardando',inativo:'Desativado'}[c.status],di(c.valor??b.empresa.mensalidade_centavos??0),c.dia??b.empresa.vencimento_dia,String(c.lat).replace('.',','),String(c.lng).replace('.',',')])]),
+   'setores.csv':tabela([['Setor','Motorista','Casas'],...b.setores.map(s=>[s.nome,mot[s.motorista_id],b.clientes.filter(c=>c.setor_id===s.id&&c.status==='ativo').length])]),
+   'motoristas.csv':tabela([['Nome','Telefone','CPF ou CNPJ','Situação'],...b.motoristas.map(m=>[m.nome,m.telefone,m.documento?doc(m.documento):'',{ativo:'Ativo',pendente:'Aguardando',bloqueado:'Bloqueado',excluido:'Excluído'}[m.status]])]),
+   'mensalidades.csv':tabela([['Mês','Cliente','Endereço','Valor','Vencimento','Situação','Pago em','Forma'],...b.mensalidades.map(k=>[dt(k.mes).slice(3),cli[k.cliente_id]?.nome,cli[k.cliente_id]?.endereco,di(k.valor),dt(k.vence),{aberta:'Em aberto',informada:'Cliente avisou que pagou',paga:'Paga',dispensada:'Dispensada'}[k.status],dh(k.paga_em,{dateStyle:'short'}),{pix:'Pix',dinheiro:'Dinheiro',outro:'Outro',mercadopago:'Mercado Pago'}[k.forma]])])};
  }
  async function lerJson(d,n){try{const l=JSON.parse(await(await(await d.getFileHandle(n)).getFile()).text());return Array.isArray(l)?l.filter(x=>x&&x.em&&x.tipo):[]}catch{return[]}}
  const tabela=l=>'\ufeff'+l.map(x=>x.map(cel).join(';')).join('\r\n');
  const sincronizar=(u,rpc)=>rodando??=(async()=>{try{await rodar(u,rpc)}finally{rodando=null}})();
  async function lista(u,dias){const de=Date.now()-dias*864e5,l=[];for(const k of(await chaves(u)).reverse()){if(new Date(k.slice(-10)+'T23:59:59-03:00').getTime()<de)break;l.push(...(await ler(k)).l.filter(x=>new Date(x.em).getTime()>=de).reverse())}return l}
  // Ao sair da conta, a cópia do navegador é apagada. As planilhas da pasta ficam.
- async function limpar(u){for(const k of await chaves(u))await tirar(k);for(const x of[':em',':pasta',':cli'])await tirar(u+x)}
- return{pode,estado,escolher,liberar,nome,sincronizar,salvar,lista,limpar,planilha,tabela,unir};
+ async function limpar(u){for(const k of await chaves(u))await tirar(k);for(const x of[':em',':pasta',':cli',':bk'])await tirar(u+x)}
+ return{pode,estado,escolher,liberar,nome,sincronizar,salvar,lista,limpar,planilha,tabela,unir,situacao,copias,abrirCopia};
 })();
