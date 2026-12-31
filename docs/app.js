@@ -496,7 +496,7 @@ async function donoVivo(){
  let v=Date.now()-ultVivo.em<15e3?ultVivo.v:null;motos=null;const cedo=v||[];
  tela.innerHTML=`<div><h1>Ao vivo ${bolinha()}</h1><p class="suave" id="subVivo"></p></div>${D.clientes.some(c=>c.status!=='excluido')||(v||D.ao_vivo||[]).length?'<div class="mapa" id="mapaVivo"></div>':'<section class="cartao"><h2>Comece por aqui</h2><p>1. Convide os motoristas em Ajustes.<br>2. Coloque um motorista em cada setor.<br>3. Convide ou cadastre os clientes.</p></section>'}
  <div id="push"></div><section class="cartao lista" id="listaVivo"></section><p class="suave"><small>A posição aparece com a rota andando e o app aberto no celular do motorista. Na pausa, ela não é compartilhada: o mapa mostra em amarelo a última casa em que ele passou.</small></p>`;
- if($('#mapaVivo')){abrirMapa('mapaVivo');const cs=D.clientes.filter(c=>c.status==='ativo');cs.forEach(c=>ponto(c,'#8a9a9f',5).addTo(mapa));motos=new Map();var enq=l=>enquadrar([...(cs.length?cs:D.clientes.filter(c=>c.status!=='excluido')),...l.map(r=>r.posicao).filter(Boolean)]);enq(cedo)}
+ if($('#mapaVivo')){abrirMapa('mapaVivo');const cs=D.clientes.filter(c=>c.status==='ativo');casasNoMapa(cs,()=>'#8a9a9f',6);motos=new Map();var enq=l=>enquadrar([...(cs.length?cs:D.clientes.filter(c=>c.status!=='excluido')),...l.map(r=>r.posicao).filter(Boolean)]);enq(cedo)}
  pintarPush();if(v)pintarVivo(v);else $('#subVivo').textContent='Atualizando…';
  const alvo=$('#listaVivo'),n=await aoVivo();if(aba!=='vivo'||$('#listaVivo')!==alvo)return;pintarVivo(n);if(!v&&n.some(r=>r.posicao))enq?.(n);
 }
@@ -519,12 +519,38 @@ function pintarVivo(v){
   else motos.set(r.motorista_id,ponto(q,cor,11).bindTooltip(esc(motNome(r.motorista_id)),{permanent:true,direction:'right',offset:[10,0],className:'nome'}).addTo(mapa))});
  motos.forEach((mk,i)=>{if(!vistos.has(i)){mk.remove();motos.delete(i)}});
 }
+let buscaCli='';
+const paraBusca=t=>semAcento(t??'').toLowerCase();
+// Todas as palavras digitadas precisam aparecer em nome, endereço, setor, telefone ou documento.
+function clientesVisiveis(){
+ const ps=paraBusca(buscaCli).split(/\s+/).filter(Boolean);
+ return D.clientes.filter(c=>{if(c.status==='excluido'||filtroSetor&&c.setor_id!==filtroSetor)return false;if(!ps.length)return true;
+  const t=paraBusca([c.nome,c.endereco,c.setor_id?setorNome(c.setor_id):'',c.telefone,(c.telefone||'').replace(/\D/g,''),c.documento].join(' '));return ps.every(p=>t.includes(p)||/^[\d.\/()-]+$/.test(p)&&p.replace(/\D/g,'').length>2&&t.includes(p.replace(/\D/g,'')))})
+  .sort((a,b)=>(b.status==='pendente')-(a.status==='pendente'));
+}
+const etCli=c=>`<span class="et ${c.status==='ativo'?atrasado(c)?'mal':'ok':c.status==='pendente'?'av':''}">${{ativo:atrasado(c)?'Atrasado':'Ativo',pendente:'Aprovar',inativo:'Fora da rota'}[c.status]}</span>`;
+const btRota=c=>c.status==='ativo'?`<button class="vermelho curto" data-a="desativar" data-id="${c.id}" aria-label="Desativar ${esc(c.nome)}">Desativar</button>`:c.status==='inativo'?`<button class="ouro curto" data-a="reativar" data-id="${c.id}" aria-label="Ativar ${esc(c.nome)}">Ativar</button>`:'';
+// Bolinha da casa no mapa: tocar abre a prévia. A área de toque é maior que o desenho.
+function casasNoMapa(l,cor,r){
+ const g=L.layerGroup().addTo(mapa),abre=c=>()=>L.popup({maxWidth:270,minWidth:210,className:'previa'}).setLatLng([c.lat,c.lng]).setContent(previaCli(D.clientes.find(x=>x.id===c.id)||c)).openOn(mapa);
+ l.forEach(c=>L.circleMarker([c.lat,c.lng],{radius:16,stroke:false,fillOpacity:0}).on('click',abre(c)).addTo(g));l.forEach(c=>ponto(c,cor(c),r).on('click',abre(c)).addTo(g));return g;
+}
+function previaCli(c){const tel=(c.telefone||'').replace(/\D/g,'');
+ return`<div class="corpo"><b>${esc(c.nome)}</b><span>${esc(c.endereco)}</span><span>${esc(setorNome(c.setor_id))}${F&&c.status==='ativo'?`, ${textoValor(c)}`:''}</span>${tel.length>=8?`<a href="tel:${tel}">${esc(c.telefone)}</a>`:''}<div>${etCli(c)}</div><div class="acoes"><button class="curto" data-a="cliente" data-id="${c.id}">Cadastro</button>${btRota(c)}</div></div>`}
+function pintarClientes(mover=true){
+ const l=clientesVisiveis();
+ $('#listaCli').innerHTML=l.map(c=>`<div class="linha cli"><button class="item" data-a="cliente" data-id="${c.id}"><div ${faixa(c.setor_id)}><b>${esc(c.nome)}</b><small>${esc(c.endereco)}</small><small>${esc(setorNome(c.setor_id))}${F&&c.status==='ativo'?`, ${textoValor(c)}`:''}</small></div></button><div class="lado">${c.status==='pendente'?`<button class="ouro curto" data-a="cliente" data-id="${c.id}">Aprovar</button>`:etCli(c)+btRota(c)}</div></div>`).join('')||`<p class="vazio">${buscaCli.trim()?'Nenhum cliente encontrado.':'Nenhum cliente aqui ainda.'}</p>`;
+ if(!mapa)return;mapa.closePopup();camadaCli?.remove();camadaCli=casasNoMapa(l,c=>c.status==='ativo'?corSetor(c.setor_id)||'#1f7a55':'#8a9a9f');if(mover)enquadrar(l);
+}
+let camadaCli=null;
 function donoClientes(){
- const l=D.clientes.filter(c=>c.status!=='excluido'&&(!filtroSetor||c.setor_id===filtroSetor)).sort((a,b)=>(b.status==='pendente')-(a.status==='pendente'));
+ const foco=document.activeElement?.id==='buscaCli',tem=D.clientes.some(c=>c.status!=='excluido');
  tela.innerHTML=`<div class="linha"><div><h1>Clientes</h1><p class="suave">${D.clientes.filter(c=>c.status==='ativo').length} casas ativas</p></div><button class="ouro" data-a="convidar" data-v="cliente">Convidar</button></div>
+ ${tem?`<input type="search" id="buscaCli" value="${esc(buscaCli)}" placeholder="Buscar nome, endereço ou telefone" aria-label="Buscar cliente" autocomplete="off" enterkeyhint="search">`:''}
  <div class="fichas"><button data-a="filtro" data-v="" class="${filtroSetor?'':'on'}">Todos</button>${D.setores.map(s=>`<button data-a="filtro" data-v="${s.id}" class="${filtroSetor===s.id?'on':''}">${corSetor(s.id)?`<span class="pinta" style="--cor:${corSetor(s.id)}">${esc(s.nome)}</span>`:esc(s.nome)}</button>`).join('')}</div>
- ${l.length?'<div class="mapa" id="mapaCli"></div>':''}<section class="cartao lista">${l.map(c=>`<button class="item linha" data-a="cliente" data-id="${c.id}"><div ${faixa(c.setor_id)}><b>${esc(c.nome)}</b><small>${esc(c.endereco)}</small><small>${esc(setorNome(c.setor_id))}${F&&c.status==='ativo'?`, ${textoValor(c)}`:''}</small></div><span class="et ${c.status==='ativo'?atrasado(c)?'mal':'ok':c.status==='pendente'?'av':''}">${{ativo:atrasado(c)?'Atrasado':'Ativo',pendente:'Aprovar',inativo:'Inativo'}[c.status]}</span></button>`).join('')||'<p class="vazio">Nenhum cliente aqui ainda.</p>'}</section><button class="forte" data-a="cliente">Cadastrar casa</button>`;
- if($('#mapaCli')){abrirMapa('mapaCli');l.forEach(c=>ponto(c,c.status==='ativo'?corSetor(c.setor_id)||'#1f7a55':'#8a9a9f').bindTooltip(esc(c.endereco)).addTo(mapa));enquadrar(l)}
+ ${tem?'<div class="mapa" id="mapaCli"></div>':''}<section class="cartao lista" id="listaCli"></section><button class="forte" data-a="cliente">Cadastrar casa</button>`;
+ camadaCli=null;if(tem)abrirMapa('mapaCli');pintarClientes();
+ const b=$('#buscaCli');if(!b)return;b.oninput=()=>{buscaCli=b.value;pintarClientes()};if(foco){b.focus();b.setSelectionRange(b.value.length,b.value.length)}
 }
 // ───────── dono: mensalidades ─────────
 const valorDe=c=>F.clientes[c.id]?.valor??F.valor,textoValor=c=>{const v=valorDe(c);return v==null?'sem mensalidade':v===0?'isento':reais(v)};
@@ -637,7 +663,7 @@ const A={
  simular(b){b.disabled=true;b.textContent='Moto andando';const alvo=()=>{const l=proximas();return l.find(c=>c.id===destino)||l[0]};let p=pos||{lat:Demo.centro[0]+.004,lng:Demo.centro[1]};clearInterval(simula);
   simula=setInterval(()=>{const a=alvo();if(!a||R.rota?.pausa){clearInterval(simula);simula=null;return}const v=trilha?.id===a.id&&trilha.pts.find((q,i)=>i>0&&dist(p,{lat:q[0],lng:q[1]})>3),b=v?{lat:v[0],lng:v[1]}:a,d=dist(p,b),k=d?Math.min(1,28/d):1;p={lat:p.lat+(b.lat-p.lat)*k,lng:p.lng+(b.lng-p.lng)*k};novaPosicao({...p,precisao:8})},450)},
  verMoto(b){const k=motos?.get(b.dataset.id);if(!k)return avisar('Posição não disponível: motorista em pausa ou sem sinal');mapa.setView(k.getLatLng(),18);$('#mapaVivo').scrollIntoView({block:'nearest'})},
- aba(b){aba=b.dataset.v;scrollTo(0,0);return trocarDono()},
+ aba(b){if(b.dataset.v!==aba)buscaCli='';aba=b.dataset.v;scrollTo(0,0);return trocarDono()},
  filtro(b){filtroSetor=b.dataset.v;donoClientes()},dias(b){fReg.dias=b.dataset.v;return donoRegistros(demo||semArquivo)},
  convidar(b){const t=b.dataset.v,l=linkConvite(D.empresa['codigo_'+t]);mostrarLink(t==='motorista'?'Convidar motorista':'Convidar clientes',t==='motorista'?'Quem abrir o link pede acesso, e você aprova.':'Mande no grupo dos moradores. Cada cadastro passa pela sua aprovação.',l)},
  async copiar(b){try{await navigator.clipboard.writeText(b.dataset.v);avisar('Copiado')}catch{avisar('Segure o texto para copiar')}},
@@ -690,7 +716,8 @@ const A={
  excluirCli2(b){const c=D.clientes.find(x=>x.id===b.dataset.id);abrir(`<h2>Tem certeza?</h2><p>Excluir <b>${esc(c.nome)}</b> tira tudo dele do app. Para voltar, só pelo backup da pasta ou com um cadastro novo.</p><button class="vermelho grande" data-a="excluirCli3" data-id="${c.id}">Sim, excluir de vez</button><button class="grande" data-a="fechaCli">Não excluir</button>`)},
  async excluirCli3(b){await rpc('dono_excluir_cliente',{p_id:b.dataset.id});fechar();avisar('Cliente excluído');await telaDono()},
  async fechaCli(){fechar();await trocarDono()},
- async desativar(b){if(!b.dataset.certo){b.dataset.certo=1;b.textContent='Toque de novo para confirmar';return}const c=D.clientes.find(x=>x.id===b.dataset.id);await rpc('dono_cliente',{p_id:c.id,p_nome:c.nome,p_telefone:c.telefone,p_endereco:c.endereco,p_lat:c.lat,p_lng:c.lng,p_setor:c.setor_id,p_status:'inativo',p_documento:null});fechar();avisar('Cliente desativado. O histórico continua guardado.');await telaDono()},
+ async desativar(b){if(!b.dataset.certo){b.dataset.certo=1;b.dataset.t=b.textContent;b.textContent=b.classList.contains('curto')?'Confirmar':'Toque de novo para confirmar';setTimeout(()=>{delete b.dataset.certo;b.textContent=b.dataset.t},4000);return}const c=D.clientes.find(x=>x.id===b.dataset.id);await rpc('dono_cliente',{p_id:c.id,p_nome:c.nome,p_telefone:c.telefone,p_endereco:c.endereco,p_lat:c.lat,p_lng:c.lng,p_setor:c.setor_id,p_status:'inativo',p_documento:null});fechar();avisar(c.status==='ativo'?'Cliente desativado e fora da rota. O histórico continua guardado.':'Cadastro recusado');await telaDono()},
+ async reativar(b){const c=D.clientes.find(x=>x.id===b.dataset.id);if(!c.setor_id)return A.cliente(b);await rpc('dono_cliente',{p_id:c.id,p_nome:c.nome,p_telefone:c.telefone,p_endereco:c.endereco,p_lat:c.lat,p_lng:c.lng,p_setor:c.setor_id,p_status:'ativo',p_documento:null});avisar('Cliente ativo e de volta à rota');await telaDono()},
  async motorista(b){if(b.dataset.v==='bloqueado'&&!b.dataset.certo){b.dataset.certo=1;b.textContent='Confirmar';return avisar('Bloquear encerra a rota aberta e tira o motorista dos setores.')}await rpc('dono_motorista',{p_id:b.dataset.id,p_status:b.dataset.v});await(b.dataset.id===eu?.id?iniciar():telaDono())},
  sos(){const at=alertas.find(a=>a.meu);if(at)return abrirSos(at.id);abrir(`<h2>Pedir ajuda à equipe</h2><p class="suave">O dono e todos os motoristas recebem sua mensagem e sua localização, mesmo se você estiver em pausa.</p><form id="fsos"><label>O que aconteceu?<textarea name="msg" rows="3" maxlength="300" required placeholder="Ex.: furou o pneu"></textarea></label><div class="fichas">${['Furou o pneu','Moto quebrou','Acidente','Preciso de apoio'].map(m=>`<button type="button" data-a="fraseSos" data-v="${m}">${m}</button>`).join('')}</div><button class="perigo grande">Enviar SOS</button></form><p class="suave"><small>Em emergência com risco de vida, ligue 190 (polícia), 192 (SAMU) ou 193 (bombeiros).</small></p>`);
   $('#fsos').onsubmit=e=>{e.preventDefault();const m=e.target.msg.value.trim();if(!m)return;e.target.querySelector('.perigo').disabled=true;onde().then(q=>{sosPendente={id:uuid(),mensagem:m,lat:q?.lat??null,lng:q?.lng??null};if(!demo)guarda.por('sos:'+usuario.id,sosPendente);fechar();return mandarSos()})}},

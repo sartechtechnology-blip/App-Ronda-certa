@@ -89,3 +89,6 @@ nav .n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding
 .corpobk{display:grid;gap:12px;padding:14px 16px}.corpobk p{margin:0}
 .alerta{background:#cfe6fb;color:#16232b}
 .lista>.azul,.lista>.amarela,.lista>.vencida{padding:12px;border-radius:10px;border-top:0;margin-top:8px}.lista>.azul{background:#cfe6fb}.lista>.amarela{background:#ffedb3}.lista>.vencida{background:var(--malf)}.azul small,.amarela small,.vencida small{color:#3d4a50}.et.conf{background:var(--forte);color:var(--fortet)}
+.curto{min-height:44px;padding:8px 12px;font-size:15px}
+.cli{align-items:stretch}.cli>.item{flex:1;min-width:0;padding:0;text-align:left;justify-content:start}.cli>.lado{flex:none;display:grid;gap:6px;justify-items:stretch;align-content:center;text-align:center}
+.previa .leaflet-popup-content-wrapper{border-radius:12px;background:#fff;color:#16232b}.previa .leaflet-popup-content{margin:14px 16px;font:16px/1.35 Barlow,sans-serif}.previa .corpo{display:grid;gap:5px;overflow-wrap:anywhere}.previa .corpo>b{font-size:18px;padding-right:14px}.previa .acoes{display:flex;gap:8px;margin-top:6px}.previa .acoes button{flex:1}.previa a:not(.leaflet-popup-close-button){color:#1b5f91}
