@@ -438,7 +438,7 @@ const bolinha=()=>`<i class="bola ${luz}" role="img" aria-label="${TL[luz]}" tit
 function acender(c){if(!TL[c]||c===luz)return;luz=c;document.querySelectorAll('.bola').forEach(e=>e.outerHTML=bolinha())}
 function menuDono(){
  const pend=D.clientes.filter(c=>c.status==='pendente').length,pm=D.motoristas.filter(c=>c.status==='pendente').length;
- itensMenu([['vivo','Ao vivo',0,bolinha()],['clientes','Clientes',pend],['pagamentos','Pagamentos',F?.cobrancas.filter(k=>k.status==='informada').length],['registros','Registros'],['ajustes','Ajustes',pm]],aba,'aba');
+ itensMenu([['vivo','Ao vivo',0,bolinha()],['clientes','Clientes',pend],['pagamentos','Pagamentos',F?.cobrancas.filter(k=>k.status==='informada').length],['registros','Registros',semSalvar()?'!':0],['ajustes','Ajustes',pm]],aba,'aba');
 }
 async function telaDono(){
  clearInterval(ciclo);ciclo=null;let g;[g,D,F,MP]=await Promise.all([opcional('sinal'),rpc('dono_dados'),opcional('dono_financeiro'),opcional('mp_situacao')]);sinalD=g?.d;acender(g?.v);menuDono();
@@ -498,24 +498,29 @@ function donoPagamentos(){
 }
 // Copia para o aparelho o que ainda falta. Devolve false enquanto o banco não tem a atualização 008.
 let semArquivo=false,ultimoArquivo=0;
+const planilhaClientes=()=>Arquivo.tabela([['Nome','Telefone','CPF ou CNPJ','Endereço','Setor','Situação','Mensalidade','Latitude','Longitude'],...D.clientes.filter(c=>c.status!=='excluido').map(c=>[c.nome,c.telefone,c.documento?verDoc(c.documento):'',c.endereco,c.setor_id?setorNome(c.setor_id):'',{ativo:'Ativo',pendente:'Aguardando',inativo:'Desativado'}[c.status],((c.mensalidade_centavos??D.empresa.mensalidade_centavos??0)/100).toFixed(2).replace('.',','),String(c.lat).replace('.',','),String(c.lng).replace('.',',')])]);
+// Há mais de 2 dias sem salvar na pasta: avisa no menu.
+const semSalvar=()=>!demo&&Arquivo.pode&&D?.empresa.guarda_dias===1&&Date.now()-new Date(D.empresa.registros_ate||D.empresa.criada_em)>1728e5;
 async function arquivar(){
  if(demo||semArquivo)return false;
- try{await Arquivo.sincronizar(usuario.id,rpc);ultimoArquivo=Date.now()}catch(e){if(/schema cache|does not exist/i.test(e.message)){semArquivo=true;return false}if(!(e instanceof SemRede))throw e}
- await Arquivo.salvar(usuario.id);return true;
+ let ate=null;
+ try{ate=await opcional('dono_registros_marca');await Arquivo.sincronizar(usuario.id,rpc);ultimoArquivo=Date.now()}catch(e){if(/schema cache|does not exist/i.test(e.message)){semArquivo=true;return false}if(!(e instanceof SemRede))throw e}
+ // O servidor só apaga o que a pasta já tem: a confirmação vem depois de salvar.
+ if(D&&await Arquivo.salvar(usuario.id,{id:D.empresa.id,nome:D.empresa.nome,clientes:planilhaClientes()})&&ate)await opcional('dono_registros_guardados',{p_ate:ate}).catch(()=>{});return true;
 }
 async function arquivarSozinho(){if(demo||document.hidden||Date.now()-ultimoArquivo<18e5)return;ultimoArquivo=Date.now();try{if(await Arquivo.estado(usuario.id)==='ok')await arquivar()}catch{}}
 async function donoRegistros(){
  let l,pasta='',modo='',erroPasta='';
  if(!demo&&!semArquivo){
   modo=await Arquivo.estado(usuario.id).catch(()=>'nao');
-  if(modo==='sem'||modo==='pedir'){tela.innerHTML=`<h1>Registros</h1><section class="cartao"><h2>${modo==='sem'?'Escolha onde guardar os registros':'Libere a pasta dos registros'}</h2><p>${modo==='sem'?'Os registros ficam guardados neste aparelho, com uma planilha por dia. É obrigatório escolher a pasta para continuar.':`O navegador precisa da sua permissão para continuar salvando na pasta <b>${esc(await Arquivo.nome(usuario.id))}</b>.`}</p>${modo==='sem'?'<p class="suave">Dentro de Downloads, crie uma pasta chamada Ronda Certa e escolha ela. O navegador não aceita a pasta Downloads inteira.</p>':''}<button class="ouro grande" data-a="${modo==='sem'?'pasta':'liberarPasta'}">${modo==='sem'?'Escolher pasta':'Liberar pasta'}</button>${modo==='pedir'?'<button data-a="pasta">Escolher outra pasta</button>':''}</section>`;return}
+  if(modo==='sem'||modo==='pedir'){tela.innerHTML=`<h1>Registros</h1><section class="cartao"><h2>${modo==='sem'?'Escolha onde guardar os registros':'Libere a pasta dos registros'}</h2><p>${modo==='sem'?'O servidor guarda os registros só por 1 dia. O arquivo de verdade fica na sua pasta, com uma planilha por dia e a lista de clientes. É obrigatório escolher a pasta para continuar.':`O navegador precisa da sua permissão para continuar salvando na pasta <b>${esc(await Arquivo.nome(usuario.id))}</b>.`}</p>${modo==='sem'?'<p class="suave">Dentro de Downloads, crie uma pasta chamada Ronda Certa e escolha ela. O navegador não aceita a pasta Downloads inteira.</p>':''}<button class="ouro grande" data-a="${modo==='sem'?'pasta':'liberarPasta'}">${modo==='sem'?'Escolher pasta':'Liberar pasta'}</button>${modo==='pedir'?'<button data-a="pasta">Escolher outra pasta</button>':''}</section>`;return}
   try{if(await arquivar())l=null}catch(e){erroPasta=e.message}
   if(!semArquivo){l=(await Arquivo.lista(usuario.id,+fReg.dias)).filter(x=>(!fReg.m||x.motorista_id===fReg.m)&&(!fReg.s||(x.setores||[x.setor_id]).includes(fReg.s)));pasta=modo==='ok'?await Arquivo.nome(usuario.id):''}
  }
  l??=await rpc('dono_registros',{p_dias:+fReg.dias,p_motorista:fReg.m||null,p_setor:fReg.s||null});registrosVistos=l;
  if(aba!=='registros')return;const total=l.length;l=l.slice(0,500);const op=(a,v)=>a.map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${esc(x.nome)}</option>`).join('');
  const T={inicio:'Iniciou a rota',fim:'Encerrou a rota',pausa:'Pausou',retorno:'Voltou da pausa',volta:'Terminou uma volta',sos:'Pediu SOS',ocorrencia:'Ocorrência'};
- tela.innerHTML=`<div><h1>Registros</h1><p class="suave">As rondas não podem ser editadas nem apagadas.</p></div>${demo||semArquivo?'':`<section class="cartao linha"><div>${erroPasta?`<b class="txmal">${esc(erroPasta)}</b>`:pasta?`<b>Salvos na pasta ${esc(pasta)}</b><p class="suave">Uma planilha por dia, atualizada sozinha com o app aberto.</p>`:'<b>Guardados neste aparelho</b><p class="suave">Este navegador não deixa salvar sozinho em uma pasta. Baixe a planilha.</p>'}</div>${Arquivo.pode?'<button data-a="pasta">Trocar pasta</button>':'<button class="ouro" data-a="baixarReg">Baixar</button>'}</section>`}<div class="fichas">${[[1,'24 horas'],[7,'7 dias'],[30,'30 dias']].map(x=>`<button data-a="dias" data-v="${x[0]}" class="${+fReg.dias===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
+ tela.innerHTML=`<div><h1>Registros</h1><p class="suave">${D?.empresa.guarda_dias===1?'O servidor guarda só 1 dia. O arquivo permanente é a sua pasta.':'As rondas não podem ser editadas.'}</p></div>${demo||semArquivo?'':`<section class="cartao linha"><div>${erroPasta?`<b class="txmal">${esc(erroPasta)}</b>`:pasta?`<b>Salvos na pasta ${esc(pasta)}</b><p class="suave">Uma planilha por dia, atualizada sozinha com o app aberto.</p>`:'<b>Guardados neste aparelho</b><p class="suave">Este navegador não salva em pasta. O servidor apaga depois de 7 dias, e sair da conta apaga daqui: baixe a planilha.</p>'}</div>${Arquivo.pode?'<button data-a="pasta">Trocar pasta</button>':'<button class="ouro" data-a="baixarReg">Baixar</button>'}</section>`}<div class="fichas">${[[1,'24 horas'],[7,'7 dias'],[30,'30 dias']].map(x=>`<button data-a="dias" data-v="${x[0]}" class="${+fReg.dias===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>
  <div class="dupla"><label>Motorista<select id="fm"><option value="">Todos</option>${op(D.motoristas.map(m=>m.status==='excluido'?{...m,nome:m.nome+' (excluído)'}:m),fReg.m)}</select></label><label>Setor<select id="fs"><option value="">Todos</option>${op(D.setores,fReg.s)}</select></label></div>
  <section class="cartao lista">${l.map(x=>`<div class="linha"><div ${faixa(x.setor_id)}><b>${T[x.tipo]||esc(x.detalhe)}</b><small>${dia(x.em)}, ${hora(x.em)}. ${esc(x.motorista)}, ${esc(x.setor)}${T[x.tipo]&&x.detalhe?'. '+esc(x.detalhe):''}${x.recebida&&new Date(x.recebida)-new Date(x.em)>3e5?'. Enviado depois, sem internet':''}</small></div>${T[x.tipo]?'':etiqueta(x.tipo)}</div>`).join('')||'<p class="vazio">Nenhum registro neste período.</p>'}</section>${total>=500?'<p class="suave">Mostrando os 500 mais recentes. Use os filtros para ver outros.</p>':''}`;
  $('#fm').onchange=e=>{fReg.m=e.target.value;tentar(donoRegistros)};$('#fs').onchange=e=>{fReg.s=e.target.value;tentar(donoRegistros)};
