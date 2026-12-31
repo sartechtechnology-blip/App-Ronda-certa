@@ -87,3 +87,5 @@ nav .n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding
 .grupo .tambem{padding:12px 16px;border-bottom:1px solid #8b9a9f}
 
 .corpobk{display:grid;gap:12px;padding:14px 16px}.corpobk p{margin:0}
+.alerta{background:#ffe08a;color:#16232b}
+.lista>.amarela,.lista>.vencida{padding:12px;border-radius:10px;border-top:0;margin-top:8px}.lista>.amarela{background:#ffedb3}.lista>.vencida{background:var(--malf)}.amarela small,.vencida small{color:#3d4a50}.et.conf{background:var(--forte);color:var(--fortet)}
