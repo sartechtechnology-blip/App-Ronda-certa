@@ -56,7 +56,7 @@ const Caminho=(()=>{
    const k=new AbortController(),t=setTimeout(()=>k.abort(),40000);
    const r=await fetch(SITE,{method:'POST',signal:k.signal,body:new URLSearchParams({data:`[out:json][timeout:30];way[highway~"^(${TIPOS})(_link)?$"][access!=no](${b.join(',')});out tags geom qt;`})}).finally(()=>clearTimeout(t));
    if(!r.ok)throw Error(r.status);const vias=ler(await r.json());if(!vias.length)throw Error('vazio');
-   for(const x of(await c.keys()).slice(0,-5))await c.delete(x);
+   for(const x of(await c.keys()).slice(0,-12))await c.delete(x);
    await c.put(url,new Response(JSON.stringify({em:Date.now(),vias})));return vias;
   }catch(e){if(velho)return velho.vias;throw e}
  }

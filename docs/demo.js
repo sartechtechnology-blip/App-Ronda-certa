@@ -40,6 +40,7 @@ window.Demo=(()=>{
   alertas_abertos(){const dono=document.querySelector('#demo .on')?.dataset.v==='dono';return sos.map(a=>({...a,nome:'Carlos',telefone:'',meu:!dono,pode_encerrar:true,respondi:a.indo.includes('Dono')}))},
   responder_sos(a){acha(sos,a.p_id).indo.push('Dono')},encerrar_sos(a){sos.splice(sos.findIndex(x=>x.id===a.p_id),1)},
   empresa_suspensa:()=>false,
+  minhas_casas:()=>[],
   dono_rota(a){emp.rota_junta=a.p_junta;emp.rota_vaivem=a.p_vaivem},
   dono_excluir_cliente(a){acha(cl,a.p_id).status='excluido'},
   minhas_ocorrencias:()=>ocs.filter(o=>o.c===cl[0].id),
@@ -65,7 +66,7 @@ window.Demo=(()=>{
   dono_empresa(a){Object.assign(emp,{nome:a.p_nome,raio_m:a.p_raio,limite_pausa_min:a.p_limite})},
   dono_setor(a){const n={nome:a.p_nome,motorista_id:a.p_motorista,cor:a.p_cor};a.p_id?Object.assign(acha(s,a.p_id),n):s.push({id:id(),...n})},
   dono_motorista(a){acha(m,a.p_id).status=a.p_status;if(a.p_status==='bloqueado'){s.forEach(x=>{if(x.motorista_id===a.p_id)x.motorista_id=null});rotas.forEach(r=>{if(r.m===a.p_id&&!r.fim){r.fim=ha(0);r.pausa=null}})}},
-  dono_cliente(a){if(a.p_status==='ativo'&&!a.p_setor)throw Error('Escolha o setor do cliente');const n={nome:a.p_nome,telefone:a.p_telefone,endereco:a.p_endereco,lat:a.p_lat,lng:a.p_lng,setor_id:a.p_setor,status:a.p_status};if(a.p_documento)n.documento=a.p_documento;a.p_id?Object.assign(acha(cl,a.p_id),n):cl.push({id:id(),codigo:id().slice(0,12),...n})},
+  dono_cliente(a){if(a.p_status==='ativo'&&!a.p_setor)throw Error('Escolha o setor do cliente');const lim=t=>t.normalize('NFD').replace(/[^\w\s]/g,'').toLowerCase().trim(),dup=cl.find(c=>c.id!==a.p_id&&c.status!=='excluido'&&lim(c.endereco)===lim(a.p_endereco));if(dup)throw Error('Este endereço já está cadastrado para '+dup.nome+'.');const n={nome:a.p_nome,telefone:a.p_telefone,endereco:a.p_endereco,lat:a.p_lat,lng:a.p_lng,setor_id:a.p_setor,status:a.p_status};if(a.p_documento)n.documento=a.p_documento;a.p_id?Object.assign(acha(cl,a.p_id),n):cl.push({id:id(),codigo:id().slice(0,12),...n})},
   dono_registros(a){const l=[...log,...rondas.map(x=>({rota:x.rota,em:x.em,tipo:x.modo,detalhe:acha(cl,x.c).endereco}))],de=ha(a.p_dias*1440);
    return l.map(x=>({...x,r:acha(rotas,x.rota)})).filter(x=>x.em>=de&&(!a.p_motorista||x.r.m===a.p_motorista)&&(!a.p_setor||x.r.s===a.p_setor)).map(x=>({em:x.em,tipo:x.tipo,detalhe:x.detalhe,motorista:acha(m,x.r.m).nome,setor:acha(s,x.r.s).nome})).sort((a,b)=>b.em<a.em?-1:1)}
  };

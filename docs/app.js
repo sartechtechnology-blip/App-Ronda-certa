@@ -148,6 +148,7 @@ async function telaLogin(novo=!!convite()){
   usuario=r.data.session.user;await iniciar();
  },f.querySelector('.ouro'))};
 }
+function pontoDaCasa(f){const p=seletor.get();if(!p)throw Error('Toque no mapa em frente ao portão da sua casa');if(seletor.fonte()==='cep'&&!f.dataset.certo){f.dataset.certo=1;f.querySelector('.ouro').textContent='O ponto está certo, enviar';throw Error('O alfinete está no seu portão? Se não, arraste antes de enviar.')}return p}
 async function telaCadastro(){
  limpar();const c=convite(),info=c?await rpc('convite_info',{p_codigo:c}):null,sair='<button data-a="sair">Sair</button>';
  if(c&&!info){guarda.por('convite',null);tela.innerHTML='<h1>Convite inválido</h1><p>Peça um link novo para a empresa de ronda.</p>'+sair;return}
@@ -163,7 +164,7 @@ async function telaCadastro(){
   if(!info)await rpc('criar_empresa',{p_nome:f.nome.value,p_documento:doc});
   else if(t==='casa')await rpc('entrar_casa',{p_codigo:c,p_documento:doc});
   else if(t==='motorista')await rpc('entrar_motorista',{p_codigo:c,p_nome:f.nome.value,p_telefone:f.tel.value,p_documento:doc});
-  else{const p=seletor.get();if(!p)throw Error('Toque no mapa em frente ao portão da sua casa');if(seletor.fonte()==='cep'&&!f.dataset.certo){f.dataset.certo=1;f.querySelector('.ouro').textContent='O ponto está certo, enviar';throw Error('O alfinete está no seu portão? Se não, arraste antes de enviar.')}await rpc('entrar_cliente',{p_codigo:c,p_nome:f.nome.value,p_telefone:f.tel.value,p_endereco:enderecoDe(f),p_lat:p.lat,p_lng:p.lng,p_documento:doc})}
+  else{const p=pontoDaCasa(f);await rpc('entrar_cliente',{p_codigo:c,p_nome:f.nome.value,p_telefone:f.tel.value,p_endereco:enderecoDe(f),p_lat:p.lat,p_lng:p.lng,p_documento:doc})}
   guarda.por('convite',null);await iniciar();
  },f.querySelector('.ouro'))};
 }
@@ -173,35 +174,47 @@ const avisoSuspensa='<section class="cartao vermelho"><h2>Empresa suspensa</h2><
 let suspensa=false;
 let abaM='inicio',conta=null,mpM=false;
 // ── ocorrências na casa do morador ──
-let ocs=[],sinalOc,cicloMor=null;
-function desligarMorador(){clearInterval(cicloMor);cicloMor=null;ocs=[];sinalOc=undefined}
+let ocs=[],sinalOc,sinalCasas,cicloMor=null;
+function desligarMorador(){clearInterval(cicloMor);cicloMor=null;ocs=[];sinalOc=sinalCasas=undefined}
 async function verOcorrencias(){
  let l;try{l=await opcional('minhas_ocorrencias')}catch{return false}if(!l)return false;const n=l.find(o=>!o.vista&&!ocs.some(x=>x.id===o.id));ocs=l;pintarOcs();
  if(n&&!campoCartao&&!folha.innerHTML){tocar();abrirOc(n)}return true;
 }
-async function sinalMorador(){if(document.hidden||!cicloMor)return;try{const x=await opcional('sinal');if(!x||!cicloMor)return;if(x.p!=='ativo')return void await partir();if((x.o||'')!==sinalOc&&await verOcorrencias())sinalOc=x.o||''}catch{}}
+async function sinalMorador(){if(document.hidden||!cicloMor)return;try{const x=await opcional('sinal');if(!x||!cicloMor)return;if(x.p!=='ativo')return void await partir();if((x.o||'')!==sinalOc&&await verOcorrencias())sinalOc=x.o||'';if(x.c!==sinalCasas){const antes=sinalCasas;if(antes!==undefined){if(folha.innerHTML||campoCartao)return;await telaMorador()}sinalCasas=x.c}}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sinalMorador()});
 function ligarMorador(){if(demo||cicloMor)return;sinalOc=undefined;cicloMor=setInterval(sinalMorador,30000);sinalMorador();conferirPush()}
 const GRAVE=['muro','suspeito'];
-function pintarOcs(){const e=$('#ocs');if(!e)return;e.innerHTML=ocs.length?`<section class="cartao lista"><h2>Avisos da sua casa</h2>${ocs.map(o=>`<button class="item linha" data-a="verOc" data-id="${o.id}"><div><b>${esc(o.nome)}</b><small>${dia(o.em)}, ${hora(o.em)}${o.obs?'. '+esc(o.obs):''}</small></div>${o.vista?'':'<span class="et mal">Novo</span>'}</button>`).join('')}</section>`:''}
+function pintarOcs(){const e=$('#ocs');if(!e)return;e.innerHTML=ocs.length?`<section class="cartao lista"><h2>Avisos da sua casa</h2>${ocs.map(o=>`<button class="item linha" data-a="verOc" data-id="${o.id}"><div><b>${esc(o.nome)}</b><small>${dia(o.em)}, ${hora(o.em)}${o.obs?'. '+esc(o.obs):''}${casasM.length>1?'<br>'+esc(o.endereco):''}</small></div>${o.vista?'':'<span class="et mal">Novo</span>'}</button>`).join('')}</section>`:''}
 function abrirOc(o){abrir(`<h2>${esc(o.nome)}</h2><p>O motorista registrou ${dia(o.em).toLowerCase()}, às ${hora(o.em)}, em ${esc(o.endereco)}.</p>${o.obs?`<p><b>${esc(o.obs)}</b></p>`:''}${GRAVE.includes(o.tipo)?'<p>Se houver perigo, não saia de casa e ligue para a polícia.</p><a class="bt perigo grande" href="tel:190">Ligar 190</a>':''}<button class="ouro grande" data-a="ocVista" data-id="${o.id}">Entendi</button>`)}
+// Casas do mesmo login. casaM é a que está na tela; em banco antigo a lista vem vazia e vale a única casa.
+let casasM=[],casaM=null,conviteM=null;
+const qualCasa=()=>casaM?{p_cliente:casaM}:undefined;
+async function verConvite(){const c=convite();if(!c)return;guarda.por('convite',null);if(!casasM.length)return;const i=await rpc('convite_info',{p_codigo:c}).catch(()=>null);conviteM=i&&['casa','cliente'].includes(i.tipo)?{...i,c}:null}
+const fichasCasas=()=>casasM.length<2?'':`<div class="fichas" role="group" aria-label="Suas casas">${casasM.map(c=>`<button data-a="casaM" data-id="${c.id}" class="${c.id===casaM?'on':''}">${esc(c.endereco.split(',').slice(0,2).join(','))}${c.status==='pendente'?' (aguardando)':c.vencidas?' (pagamento vencido)':''}</button>`).join('')}</div>`;
+function telaOutraCasa(c=null,empresa=''){
+ limpar();tela.innerHTML=`<h1>Outra casa</h1><p class="suave">${empresa?esc(empresa)+'. ':''}Usamos o seu nome, telefone e documento. A empresa vai aprovar.</p><form class="cartao" id="cad">${campoMapa('',true)}<button class="ouro grande">Enviar cadastro</button></form><button data-a="tentarDeNovo">Voltar</button>`;
+ seletor=escolherPonto('mapaPonto');ligarCep($('#cad'));seletor.aqui();
+ $('#cad').onsubmit=e=>{e.preventDefault();const f=e.target;tentar(async()=>{const p=pontoDaCasa(f);await rpc('nova_casa',{p_codigo:c,p_endereco:enderecoDe(f),p_lat:p.lat,p_lng:p.lng});conviteM=null;avisar('Enviado. A empresa vai aprovar.');await iniciar()},f.querySelector('.ouro'))};
+}
 async function telaMorador(){
- const[ct,mp]=await Promise.all([opcional('minha_conta'),opcional('mp_situacao')]);conta=ct;mpM=!!mp?.conectado;itensMenu([['inicio','Início'],['pagar','Pagamentos',conta?.cobrancas.filter(k=>k.status==='aberta'&&k.vence<conta.hoje).length]],abaM,'abaM');
+ casasM=await opcional('minhas_casas')||[];if(!casasM.some(c=>c.id===casaM))casaM=casasM[0]?.id||null;await verConvite();
+ const espera=casasM.find(c=>c.id===casaM)?.status==='pendente';
+ const[ct,mp]=await Promise.all([espera?null:opcional('minha_conta',qualCasa()),opcional('mp_situacao',qualCasa())]);conta=ct;mpM=!!mp?.conectado;itensMenu([['inicio','Início'],['pagar','Pagamentos',conta?.cobrancas.filter(k=>k.status==='aberta'&&k.vence<conta.hoje).length]],abaM,'abaM');
  await(abaM==='pagar'?moradorPagar():moradorInicio());ligarMorador();
 }
 async function moradorInicio(){
- const c=await rpc('minha_casa'),noite=c.rondas.filter(r=>Date.now()-new Date(r.em)<12*36e5),u=c.rondas[0],k=conta?.cobrancas.find(k=>k.status==='aberta');
- tela.innerHTML=`<div><h1>Olá, ${esc(c.nome.split(' ')[0])}</h1><p class="suave">${esc(c.endereco)}</p></div><div id="ocs"></div><div id="push"></div>
+ const c=await rpc('minha_casa',qualCasa()),noite=c.rondas.filter(r=>Date.now()-new Date(r.em)<12*36e5),u=c.rondas[0],k=conta?.cobrancas.find(k=>k.status==='aberta');
+ tela.innerHTML=`<div><h1>Olá, ${esc(c.nome.split(' ')[0])}</h1><p class="suave">${esc(c.endereco)}</p></div>${fichasCasas()}${conviteM?`<section class="cartao"><h2>${conviteM.tipo==='casa'?'Outra casa sua':'Convite'}</h2><p>${conviteM.tipo==='casa'?`${esc(conviteM.empresa)} mandou o link de mais uma casa para você.`:`Quer cadastrar outra casa em ${esc(conviteM.empresa)}?`}</p><button class="ouro" data-a="aceitarCasa">Adicionar casa</button></section>`:''}${c.status==='pendente'?`<section class="cartao"><h2>Aguardando aprovação</h2><p>${esc(c.empresa)} precisa aprovar esta casa. Ela abre aqui sozinha.</p></section>`:''}<div id="ocs"></div><div id="push"></div>
  <section class="cartao destaque"><span class="suave">Última ronda na sua casa</span><b>${u?hora(u.em):'Nenhuma'}</b><span>${u?`${dia(u.em)}. ${noite.length} ${noite.length===1?'ronda':'rondas'} nas últimas 12 horas`:'Ela aparece aqui quando o motorista passar.'}</span></section>
  ${k?`<section class="cartao linha"><div><h2>Mensalidade de ${mesBr(k.mes).toLowerCase()}</h2><p class="suave">${reais(k.valor)}, ${k.vence<conta.hoje?'venceu':'vence'} dia ${dataBr(k.vence)}</p></div><button class="ouro" data-a="abaM" data-v="pagar">Pagar</button></section>`:''}
  <section class="cartao lista"><h2>Rondas recentes</h2>${c.rondas.map(r=>`<div class="linha"><span>${dia(r.em)}, ${hora(r.em)}</span>${etiqueta(r.modo)}</div>`).join('')||'<p class="vazio">Nenhuma ronda ainda.</p>'}</section>
- <p class="suave"><small>GPS: o app marcou a passagem sozinho. Manual: o motorista confirmou no botão.</small></p>${demo?'':'<button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;
+ <p class="suave"><small>GPS: o app marcou a passagem sozinho. Manual: o motorista confirmou no botão.</small></p>${demo?'':`${casasM.length?'<button data-a="outraCasa">Adicionar outra casa</button>':''}<button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>`}`;
  if(demo)await verOcorrencias();else pintarOcs();pintarPush();
 }
 function moradorPagar(){
- if(!conta){tela.innerHTML='<h1>Pagamentos</h1><p class="vazio">Os pagamentos ainda não foram liberados pela empresa.</p>';return}
+ if(!conta){tela.innerHTML=`<h1>Pagamentos</h1>${fichasCasas()}<p class="vazio">${casasM.find(c=>c.id===casaM)?.status==='pendente'?'Os pagamentos desta casa aparecem depois da aprovação.':'Os pagamentos ainda não foram liberados pela empresa.'}</p>`;return}
  const ab=conta.cobrancas.filter(k=>k.status==='aberta'||k.status==='informada'),fe=conta.cobrancas.filter(k=>k.status==='paga'||k.status==='dispensada').reverse(),px=conta.pix;
- tela.innerHTML=`<div><h1>Pagamentos</h1><p class="suave">${conta.valor==null?'A empresa ainda não definiu o valor da mensalidade.':conta.valor===0?'Você está isento da mensalidade.':`Mensalidade de ${reais(conta.valor)}, todo dia ${conta.dia}`}</p></div>
+ tela.innerHTML=`<div><h1>Pagamentos</h1>${casasM.length>1?`<p><b>${esc(casasM.find(c=>c.id===casaM)?.endereco||'')}</b></p>`:''}<p class="suave">${conta.valor==null?'A empresa ainda não definiu o valor da mensalidade.':conta.valor===0?'Você está isento da mensalidade.':`Mensalidade de ${reais(conta.valor)}, todo dia ${conta.dia}`}</p></div>${fichasCasas()}
  ${ab.map(k=>{const e=sitCob(k,conta.hoje);return`<section class="cartao"><div class="linha"><div><h2>${mesBr(k.mes)}</h2><p class="suave">${k.vence<conta.hoje?'Venceu':'Vence'} dia ${dataBr(k.vence)}</p></div><span class="et ${e[1]}">${e[0]}</span></div><b class="valor">${reais(k.valor)}</b>
  ${k.status==='informada'?'<p>Você avisou que pagou. A empresa vai conferir e dar baixa.</p>':`${mpM?`<button class="ouro grande" data-a="pagarMp" data-id="${k.id}">Pagar com Pix</button><button class="forte grande" data-a="pagarCartao" data-id="${k.id}">Pagar com cartão de crédito</button>`:px?`<button class="ouro grande" data-a="copiarPix" data-id="${k.id}">Copiar código Pix</button>`:`<p>Combine o pagamento direto com ${esc(conta.empresa)}.</p>`}${mpM?'<p class="suave"><small>Pagamento pelo Mercado Pago, com baixa automática. Pagou em dinheiro? Peça para a empresa registrar.</small></p>':`<button data-a="jaPaguei" data-id="${k.id}">Já paguei</button>`}`}</section>`}).join('')||(conta.valor?'<section class="cartao"><h2>Tudo em dia</h2><p class="suave">Nenhuma mensalidade em aberto.</p></section>':'')}
  ${px&&!mpM&&ab.some(k=>k.status==='aberta')?`<p class="suave"><small>No app do banco, escolha Pix copia e cola. Confira se o recebedor é <b>${esc(px.nome)}</b> antes de pagar. Chave: ${esc(px.chave)}</small></p>`:''}
@@ -230,11 +243,11 @@ async function telaMotorista(){
 }
 function desenharMotorista(){
  const r=R.rota,nomes=eOutros(R.setores.filter(s=>setoresRota().includes(s.id)).map(s=>s.nome));
- if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div>${suspensa?avisoSuspensa:''}${R.setores.length?`<section class="cartao"><h2>${R.setores.length===1?'Seu setor':'Seus setores'}</h2>${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<div ${faixa(s.id)}><b>${esc(s.nome)}</b><p class="suave">${n} ${n===1?'casa':'casas'}</p></div>${R.junta?'':`<button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n&&!suspensa?'':'disabled'}>Iniciar rota</button>`}`}).join('')}${R.junta?`<button class="ouro grande" data-a="iniciar" ${R.casas.length&&!suspensa?'':'disabled'}>Iniciar rota</button>`:''}</section>`:'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();return}
+ if(!r){mapa?.remove();mapa=null;tela.innerHTML=`<div><h1>Olá, ${esc(R.nome.split(' ')[0])}</h1><p class="suave">${esc(R.empresa)}</p></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div id="push"></div><p class="suave" id="ruas"></p>${suspensa?avisoSuspensa:''}${R.setores.length?`<section class="cartao"><h2>${R.setores.length===1?'Seu setor':'Seus setores'}</h2>${R.setores.map(s=>{const n=R.casas.filter(c=>c.setor_id===s.id).length;return`<div ${faixa(s.id)}><b>${esc(s.nome)}</b><p class="suave">${n} ${n===1?'casa':'casas'}</p></div>${R.junta?'':`<button class="ouro grande" data-a="iniciar" data-id="${s.id}" ${n&&!suspensa?'':'disabled'}>Iniciar rota</button>`}`}).join('')}${R.junta?`<button class="ouro grande" data-a="iniciar" ${R.casas.length&&!suspensa?'':'disabled'}>Iniciar rota</button>`:''}</section>`:'<p class="vazio">Nenhum setor está com você. Fale com o dono da empresa.</p>'}${demo?'':'<button data-a="recarregar">Atualizar casas</button><button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;rede();pintarPush();prepararRuas();return}
  tela.innerHTML=`<div class="linha"><div><h1>${esc(nomes||'Rota')}</h1><p class="suave" id="tempo"></p></div><span class="et" id="gps"></span></div><p id="rede"></p><button class="perigo grande" data-a="sos">SOS</button><div class="mapa" id="mapaRota"></div>
  <div><div class="linha"><b id="cont"></b><span class="suave" id="pct"></span></div><div class="barra"><i id="prog"></i></div></div><section class="cartao" id="prox"></section>
  ${r.pausa?'<button class="ouro grande" data-a="retomar">Retomar rota</button>':`${demo?'<button class="ouro grande" data-a="simular">Simular a moto andando</button>':''}<button class="grande ${demo?'forte':'ouro'}" data-a="manual">Confirmar ronda manual</button><button class="grande forte" data-a="ocorrencia" id="ocorr" hidden>Registrar ocorrência</button><button class="grande forte" data-a="pausar">Pausar rota</button>`}<button data-a="pular" id="pular" hidden>Não dá para passar nas que faltam</button><button data-a="encerrar">Encerrar rota</button>`;
- abrirMapa('mapaRota');camadas=L.layerGroup().addTo(mapa);mostrado='';tocouMapa=0;$('#mapaRota').addEventListener('pointerdown',()=>tocouMapa=Date.now());enquadrar(casasRota());atualizarMotorista();
+ abrirMapa('mapaRota');desenharRuas();camadas=L.layerGroup().addTo(mapa);mostrado='';tocouMapa=0;$('#mapaRota').addEventListener('pointerdown',()=>tocouMapa=Date.now());enquadrar(casasRota());atualizarMotorista();
 }
 // ── caminho pelas ruas até a próxima casa ──
 let malha=null,malhaDe='',destino=null,trilha=null,tocouMapa=0,mostrado='';
@@ -242,14 +255,27 @@ const encostos=new WeakMap();
 async function carregarRuas(){
  const cs=casasRota();if(!cs.length)return;if(demo){malha??=Caminho.montar(Demo.malha);return}
  const k=setoresRota().join()+Caminho.caixa(cs);if(k===malhaDe)return;malhaDe=k;malha=null;
- try{const g=Caminho.montar(await Caminho.ruas(cs));if(malhaDe===k){malha=g;trilha=null;atualizarMotorista()}}
+ try{const g=Caminho.montar(await Caminho.ruas(cs));if(malhaDe===k){malha=g;trilha=null;desenharRuas();atualizarMotorista()}}
  catch{setTimeout(()=>{if(malhaDe===k){malhaDe='';if(R?.rota)carregarRuas()}},3e5)}
+}
+// Ruas guardadas no celular, por baixo do mapa: aparecem onde a imagem não carregou.
+function desenharRuas(){
+ if(demo||!malha||!mapa||!$('#mapaRota'))return;if(!mapa.getPane('ruas')){mapa.createPane('ruas').style.zIndex=150}
+ mapa.ruas?.remove();mapa.ruas=L.polyline(malha.arestas.map(a=>[malha.nos[a[0]],malha.nos[a[1]]]),{pane:'ruas',renderer:L.canvas({pane:'ruas'}),color:'#5d7480',weight:5,interactive:false,smoothFactor:0}).addTo(mapa);
+}
+// Antes de sair: deixa as ruas de todos os setores no celular.
+async function prepararRuas(){
+ const e=()=>$('#ruas'),cs=R.casas.filter(c=>R.setores.some(s=>s.id===c.setor_id));if(demo||!cs.length||!e())return;
+ const g=R.junta?[cs]:R.setores.map(s=>cs.filter(c=>c.setor_id===s.id)).filter(l=>l.length);
+ try{for(const l of g)await Caminho.ruas(l);if(e())e().textContent='Mapa das ruas guardado: a rota funciona sem internet.'}
+ catch{if(e())e().textContent='O mapa das ruas ainda não foi guardado. Abra o app com internet antes da rota.'}
 }
 // Ponto da rua em frente à casa: calculado uma vez para cada mapa de ruas.
 function frente(c){let m=encostos.get(malha);if(!m)encostos.set(malha,m=new Map());const k=c.id+c.lat+c.lng;if(!m.has(k))m.set(k,Caminho.encostar(malha,c));return m.get(k)}
 // Escolhe a próxima casa e guarda o caminho. Na 1ª volta é a mais perto pelas ruas; nas outras, a ordem da 1ª.
 function tracar(){
- const l=proximas();if(!l.length||!fresca()||R.rota.pausa){trilha=null;destino=null;return l[0]||null}
+ // Sem GPS, o caminho sai da última casa registrada.
+ const pos=R.rota.pausa?null:referencia(),l=proximas();if(!l.length||!pos){trilha=null;destino=null;return l[0]||null}
  const mesma=trilha&&l.find(c=>c.id===trilha.id);if(mesma&&dist(trilha.de,pos)<12&&trilha.g===malha)return{...mesma,d:trilha.d,rua:trilha.rua};
  const o=malha&&Caminho.encostar(malha,pos),cand=(R.rota.volta||1)>1?l.slice(0,1):l;let op=[];
  if(o&&o.d<150){const s=Caminho.espalhar(malha,o);op=cand.map(c=>{const q=frente(c),h=q.d<150?Caminho.chegada(malha,s,q):{d:Infinity};return{c,d:h.d,q,h,s}}).filter(x=>x.d<Infinity).sort((a,b)=>a.d-b.d)}
@@ -264,12 +290,12 @@ function atualizarMotorista(){
  const g=$('#gps'),vivo=pos&&Date.now()-pos.em<45000;g.textContent=pz?'Pausado':vivo?'GPS ativo':'Sem GPS';g.className='et '+(pz?'av':vivo?'ok':'mal');
  if($('#ocorr'))$('#ocorr').hidden=!casasOcorrencia().length;
  $('#cont').textContent=`Volta ${r.volta||1}: ${f.length} de ${cs.length} casas`;$('#pular').hidden=!f.length||!!pz||Date.now()-Math.max(...cs.map(c=>ms(r.feitas[c.id])))<6e5;const p=cs.length?Math.round(f.length/cs.length*100):0;$('#pct').textContent=p+'%';$('#prog').style.width=p+'%';
- $('#prox').innerHTML=pz&&min(pz.inicio)>=R.limite_pausa?`<b>A pausa passou de ${R.limite_pausa} min.</b>`:pr?`<span class="suave">${vaivem()?(r.volta||1)%2?'Próxima casa':'Voltando, próxima casa':(r.volta||1)>1&&!f.length?'De volta à primeira casa':'Próxima casa'}${pr.d!=null?`, a ${pr.d<1000?Math.round(pr.d)+' m':(pr.d/1000).toFixed(1).replace('.',',')+' km'}${pr.rua?' pelas ruas':''}`:''}</span><div ${faixa(pr.setor_id)}><b style="font-size:20px">${esc(pr.endereco)}</b>${setoresRota().length>1?`<p class="suave">${esc(R.setores.find(s=>s.id===pr.setor_id)?.nome||'')}</p>`:''}</div>`:'<b>Sua rota está sem casas.</b>';
+ $('#prox').innerHTML=pz&&min(pz.inicio)>=R.limite_pausa?`<b>A pausa passou de ${R.limite_pausa} min.</b>`:pr?`<span class="suave">${vaivem()?(r.volta||1)%2?'Próxima casa':'Voltando, próxima casa':(r.volta||1)>1&&!f.length?'De volta à primeira casa':'Próxima casa'}${pr.d!=null?`, a ${pr.d<1000?Math.round(pr.d)+' m':(pr.d/1000).toFixed(1).replace('.',',')+' km'}${pr.rua?' pelas ruas':''}${fresca()?'':' da última casa'}`:''}</span><div ${faixa(pr.setor_id)}><b style="font-size:20px">${esc(pr.endereco)}</b>${setoresRota().length>1?`<p class="suave">${esc(R.setores.find(s=>s.id===pr.setor_id)?.nome||'')}</p>`:''}</div>`:'<b>Sua rota está sem casas.</b>';
  camadas.clearLayers();if(trilha){const o={className:'cam',interactive:false,dashArray:trilha.rua?null:'2 12'};L.polyline(trilha.pts,{...o,color:'#0d1a21',weight:11,opacity:trilha.rua?.7:0}).addTo(camadas);L.polyline(trilha.pts,{...o,color:'#35a7ff',weight:6}).addTo(camadas)}
  cs.forEach(c=>ponto(c,feita(c)?'#f4ae3d':'#6b7e87',7).addTo(camadas));if(trilha&&pr)ponto(pr,'#e5484d',11).addTo(camadas);
  // Enquadra o caminho quando muda a casa ou a moto sai da tela, sem brigar com quem está mexendo no mapa.
- if(trilha&&Date.now()-tocouMapa>20000){const k=trilha.id+trilha.rua;if(k!==mostrado||!mapa.getBounds().pad(-.05).contains([pos.lat,pos.lng])){mostrado=k;mapa.fitBounds([[pos.lat,pos.lng],...trilha.pts],{padding:[34,34],maxZoom:17})}}
-if(pos)ponto(pos,'#2b8fd6',11).addTo(camadas);
+ if(trilha&&Date.now()-tocouMapa>20000){const k=trilha.id+trilha.rua;const de=[trilha.de.lat,trilha.de.lng];if(k!==mostrado||fresca()&&!mapa.getBounds().pad(-.05).contains([pos.lat,pos.lng])){mostrado=k;mapa.fitBounds([fresca()?[pos.lat,pos.lng]:de,...trilha.pts],{padding:[34,34],maxZoom:17})}}
+if(pos)ponto(pos,fresca()?'#2b8fd6':'#8a9a9f',11).addTo(camadas);
 }
 function rede(){const e=$('#rede');if(!e)return;const n=fila.length,off=!demo&&!navigator.onLine;e.innerHTML=n||off?`<span class="et av">${off?'Sem internet. ':''}${n?`${n} ${n===1?'registro guardado':'registros guardados'} no celular`:'O app continua registrando.'}</span>`:''}
 // Volta: cada passada completa pelo setor. A casa volta a ficar pendente quando a volta seguinte começa.
@@ -277,13 +303,16 @@ const ms=d=>d?new Date(d).getTime():0,
  // Indo e voltando, a casa onde ele virou já conta na volta nova: a próxima é a anterior a ela.
  vaivem=()=>!!R.vaivem&&casasRota().length>1,feita=c=>{const f=ms(R.rota.feitas[c.id]),d=ms(R.rota.volta_desde);return!!f&&(f>d||f===d&&vaivem())};
 // 1ª volta: a casa mais próxima. Da 2ª em diante: na mesma ordem, pela primeira visitada, ou ao contrário, se for indo e voltando.
-const proximas=()=>casasRota().filter(c=>!feita(c)).map(c=>({...c,d:pos?dist(pos,c):null})).sort((a,b)=>(R.rota.volta||1)>1?(ms(R.rota.feitas[a.id])-ms(R.rota.feitas[b.id]))*(vaivem()?-1:1):a.d-b.d);
+const proximas=(ref=referencia())=>casasRota().filter(c=>!feita(c)).map(c=>({...c,d:ref?dist(ref,c):null})).sort((a,b)=>(R.rota.volta||1)>1?(ms(R.rota.feitas[a.id])-ms(R.rota.feitas[b.id]))*(vaivem()?-1:1):a.d-b.d);
 function novaVolta(em){const r=R.rota,n=r.volta||1;r.volta=n+1;r.volta_desde=em;registrar({tipo:'volta',rota_id:r.id,em});return n}
 // Casas para confirmar à mão: só as que estão dentro da distância definida pelo dono.
 // Sem GPS, a referência é o que for mais recente: a última posição ou a última casa registrada.
-function perto(){
+function referencia(){
  const f=Object.entries(R.rota.feitas).sort((a,b)=>a[1]<b[1]?1:-1)[0],c=f&&R.casas.find(x=>x.id===f[0]);
- const ref=fresca()||(pos&&(!c||pos.em>=new Date(f[1])))?pos:c;if(!ref)return null;
+ return fresca()||(pos&&(!c||pos.em>=new Date(f[1])))?pos:c||null;
+}
+function perto(){
+ const ref=referencia();if(!ref)return null;
  return casasRota().filter(x=>!feita(x)).map(x=>({...x,d:dist(ref,x)})).filter(x=>x.d<=(R.raio_manual??150)).sort((a,b)=>a.d-b.d);
 }
 // Ocorrência: qualquer casa do setor dentro da mesma distância da ronda manual, com GPS de agora.
@@ -320,8 +349,9 @@ function mandarPosicao(){const r=R?.rota;if(!pos||!r||r.pausa||Date.now()-ultima
 const lido=x=>novaPosicao({lat:x.coords.latitude,lng:x.coords.longitude,precisao:x.coords.accuracy});
 // Moto parada: alguns celulares param de avisar. Pergunta de novo para continuar online.
 function baterGps(){if(vigia!=null&&pos&&Date.now()-pos.em<180000)mandarPosicao();if(vigia!=null&&(!pos||Date.now()-pos.em>12000))navigator.geolocation.getCurrentPosition(lido,()=>{},{enableHighAccuracy:true,maximumAge:5000,timeout:8000})}
+let gpsDesde=0;
 async function ligarGps(){
- if(demo||vigia!=null)return;if(!navigator.geolocation)return avisar('Este celular não informa a localização');
+ if(demo||vigia!=null)return;gpsDesde=Date.now();if(!navigator.geolocation)return avisar('Este celular não informa a localização');
  vigia=navigator.geolocation.watchPosition(lido,e=>{if(e.code===1)avisar('Permita a localização para o app marcar as casas')},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
  telaAcesa();
 }
@@ -514,7 +544,7 @@ const A={
  fechar(){const m=!mapa||folha.contains($('#mapaPonto'));fechar();if(m&&D)return telaDono()},
  trocaLogin:b=>telaLogin(!!b.dataset.v),
  async esqueci(){const e=$('#login').email;if(!e.reportValidity())return;const r=await sb.auth.resetPasswordForEmail(e.value.trim(),{redirectTo:location.origin+location.pathname});if(r.error)throw Error('Não consegui enviar agora. Tente mais tarde.');avisar('Se houver uma conta, o link chega no e-mail.')},
- async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes de sair.')}desligarGps();desligarSos();try{const s=temPush()&&await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await rpc('remover_aparelho',{p_endereco:s.endpoint});await s.unsubscribe()}}catch{}await Arquivo.limpar(usuario.id).catch(()=>{});await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
+ async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes da rota.')}desligarGps();desligarSos();try{const s=temPush()&&await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await rpc('remover_aparelho',{p_endereco:s.endpoint});await s.unsubscribe()}}catch{}await Arquivo.limpar(usuario.id).catch(()=>{});await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
  aqui:()=>seletor.aqui(),
  async recarregar(){await telaMotorista();avisar('Casas atualizadas')},
  iniciar(b){const um=b.dataset.id,ss=um?[um]:R.setores.map(s=>s.id);R.rota={id:uuid(),setor_id:ss[0],setores:ss,inicio:new Date().toISOString(),pausa:null,feitas:{},volta:1,volta_desde:null};dentro.clear();registrar({id:R.rota.id,tipo:'iniciar',setor_id:ss[0],...(um?{}:{todos:true}),em:R.rota.inicio});desenharMotorista();ligarGps()},
@@ -525,13 +555,18 @@ const A={
  pular(){const f=proximas().length;abrir(`<h2>Começar outra volta?</h2><p>${f===1?'Falta 1 casa':`Faltam ${f} casas`} nesta volta. O dono verá que a volta ficou incompleta.</p><button class="grande ouro" data-a="pula">Começar outra volta</button>`)},
  pula(){fechar();const n=novaVolta(new Date().toISOString());atualizarMotorista();avisar(`Começando a volta ${n+1}.`)},
  encerra(){fechar();const id=R.rota.id;R.rota=null;registrar({tipo:'encerrar',rota_id:id});desligarGps();desenharMotorista()},
- manual(){const l=perto(),m=R.raio_manual??150;
+ manual(){const l=perto(),m=R.raio_manual??150,px=!fresca()&&Date.now()-Math.max(pos?.em||0,gpsDesde)>60000&&proximas()[0];
+  // Sem GPS, além das que estão por perto, vale a próxima casa do caminho. O dono vê que foi sem GPS.
+  if(px)return abrir(`<h2>Sem GPS</h2><p>Você está em qual casa?</p>${[px,...(l||[]).filter(c=>c.id!==px.id)].slice(0,12).map(c=>`<button class="grande" data-a="aceite" data-id="${c.id}">${esc(c.endereco)}</button>`).join('')}<p class="suave">Só confirme se estiver em frente à casa. O dono vê que esta ronda foi feita sem GPS.</p>`);
   abrir(!l?'<h2>Ainda não sei onde você está</h2><p>Espere o GPS achar sua posição e tente de novo.</p>':l.length?`<h2>Em qual casa você está?</h2><p class="suave">Casas a até ${m} m. Fica marcado como manual para o dono.</p>${l.slice(0,12).map(c=>`<button class="grande" data-a="aceite" data-id="${c.id}">${esc(c.endereco)} (${Math.round(c.d)} m)</button>`).join('')}`:`<h2>Nenhuma casa por perto</h2><p>Não há casa sem ronda a até ${m} m de você. Chegue mais perto e tente de novo.</p>`)},
- aceite(b){fechar();marcar(R.casas.find(c=>c.id===b.dataset.id),'manual');atualizarMotorista();avisar('Ronda manual registrada')},
+ aceite(b){const c=R.casas.find(c=>c.id===b.dataset.id);fechar();if(fresca()&&dist(pos,c)>(R.raio_manual??150))return avisar(`O GPS voltou e mostra você a ${Math.round(dist(pos,c))} m desta casa. Chegue mais perto.`);marcar(c,'manual');atualizarMotorista();avisar('Ronda manual registrada')},
  ocorrencia(){const l=casasOcorrencia();if(!l.length)return avisar('Chegue mais perto da casa');
   abrir(`<h2>O que aconteceu?</h2><form id="foc"><label>Casa<select name="casa">${l.slice(0,12).map(c=>`<option value="${c.id}">${esc(c.endereco)} (${Math.round(c.d)} m)</option>`).join('')}</select></label><label>Ocorrência<select name="tipo" required><option value="">Escolha</option>${Object.entries(OCS).map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label><label>Detalhe (opcional)<input name="obs" maxlength="200" placeholder="Ex.: portão da garagem"></label><p class="suave" id="avOc"></p><button class="ouro grande">Avisar o cliente</button></form>`);
   const f=$('#foc'),ver=()=>{const c=l.find(c=>c.id===f.casa.value);f.obs.required=f.tipo.value==='outro';f.obs.minLength=f.tipo.value==='outro'?3:0;$('#avOc').textContent=(GRAVE.includes(f.tipo.value)?'Se houver perigo, não entre: ligue 190 e use o SOS. ':'')+(c.app?'O aviso vai só para o cliente. O dono vê nos registros.':'Este cliente ainda não usa o app e não será avisado. Fica nos registros do dono: se for urgente, ligue para a equipe.')};f.onchange=ver;ver();
   f.onsubmit=e=>{e.preventDefault();tentar(async()=>{if(!fresca())throw Error('Espere o GPS achar sua posição e tente de novo');const c=l.find(c=>c.id===f.casa.value);registrar({tipo:'ocorrencia',rota_id:R.rota.id,cliente_id:c.id,ocorrencia:f.tipo.value,obs:f.obs.value.trim(),lat:pos.lat,lng:pos.lng});fechar();avisar(!demo&&!navigator.onLine?'Sem internet: o aviso sai quando a conexão voltar':c.app?'Ocorrência enviada para o cliente':'Ocorrência guardada nos registros')})}},
+ async casaM(b){casaM=b.dataset.id;scrollTo(0,0);await telaMorador()},
+ outraCasa(){telaOutraCasa()},
+ async aceitarCasa(){const v=conviteM;if(v.tipo==='cliente')return telaOutraCasa(v.c,v.empresa);await rpc('entrar_casa',{p_codigo:v.c,p_documento:null});conviteM=null;const tinha=casasM.map(c=>c.id);casasM=await opcional('minhas_casas')||[];casaM=casasM.find(c=>!tinha.includes(c.id))?.id||casaM;avisar('Casa adicionada');await telaMorador()},
  verOc(b){abrirOc(ocs.find(o=>o.id===b.dataset.id))},
  async ocVista(b){await rpc('ocorrencia_vista',{p_id:b.dataset.id});fechar();const o=ocs.find(x=>x.id===b.dataset.id);if(o)o.vista=true;pintarOcs();const n=ocs.find(x=>!x.vista);if(n)abrirOc(n)},
  simular(b){b.disabled=true;b.textContent='Moto andando';const alvo=()=>{const l=proximas();return l.find(c=>c.id===destino)||l[0]};let p=pos||{lat:Demo.centro[0]+.004,lng:Demo.centro[1]};clearInterval(simula);
@@ -624,7 +659,7 @@ async function iniciar(){
  if(demo){$('#demo').innerHTML=`<p style="max-width:608px;margin:0 auto 4px"><small>Demonstração com dados inventados. Ver como:</small></p><div class="fichas">${[['dono','Dono'],['motorista','Motorista'],['cliente','Morador']].map(x=>`<button data-a="papel" data-v="${x[0]}" class="${papel===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>`;await({dono:telaDono,motorista:telaMotorista,cliente:telaMorador})[papel]();if(papel!=='cliente')ligarSos(papel);return}
  if(!usuario)return telaLogin();
  let p;try{p=await rpc('meu_perfil');guarda.por('perfil:'+usuario.id,p)}catch(e){p=e instanceof SemRede&&guarda.ler('perfil:'+usuario.id);if(!p)throw e}
- if(!p.papel){if(guarda.ler('fila:'+usuario.id)){fila=[];guarda.por('fila:'+usuario.id,null);guarda.por('rota:'+usuario.id,null)}return telaCadastro()}guarda.por('convite',null);
+ if(!p.papel){if(guarda.ler('fila:'+usuario.id)){fila=[];guarda.por('fila:'+usuario.id,null);guarda.por('rota:'+usuario.id,null)}return telaCadastro()}if(p.papel!=='cliente'||p.status!=='ativo')guarda.por('convite',null);
  if(p.falta_documento&&navigator.onLine)return telaDocumento(p);
  if(p.papel!=='dono'&&p.status!=='ativo'){tela.innerHTML=`<h1>${p.status==='pendente'?'Cadastro enviado':'Acesso desativado'}</h1><p>${p.status==='pendente'?'A empresa de ronda precisa aprovar seu cadastro.':'Fale com a empresa de ronda.'}</p><button class="ouro" data-a="tentarDeNovo">Verificar de novo</button><button data-a="sair">Sair</button>`;
   ciclo=setInterval(async()=>{if(document.hidden)return;const x=await opcional('sinal').catch(()=>null);if(x&&x.p!==p.status)partir()},15000);return}
