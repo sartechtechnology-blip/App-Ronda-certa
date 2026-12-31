@@ -234,7 +234,7 @@ async function telaMotorista(){
  await enviar();
  rotaVelha=!!fila.length;
  // O sinal vem antes dos dados: se algo mudar no meio, o próximo sinal avisa.
- if(!fila.length)try{const g=await opcional('sinal');R=await rpc('minha_rota');sinalD=g?.d;salvarFila()}catch(e){if(!(e instanceof SemRede))throw e;rotaVelha=true;R=guarda.ler('rota:'+usuario.id)}
+ if(!fila.length)try{const g=await opcional('sinal',comoSinal());R=await rpc('minha_rota');sinalD=g?.d;salvarFila()}catch(e){if(!(e instanceof SemRede))throw e;rotaVelha=true;R=guarda.ler('rota:'+usuario.id)}
  else R=guarda.ler('rota:'+usuario.id)||R;
  suspensa=!!await opcional('empresa_suspensa').catch(()=>false);
  if(!R)throw new SemRede('Conecte à internet para carregar suas casas pela primeira vez.');
@@ -378,7 +378,7 @@ function desligarSos(){clearInterval(cicloSos);cicloSos=null;papelSos=null;alert
 let sinalD,sinalSos,vendo=false;
 async function verSinal(){
  if(!papelSos||vendo)return;vendo=true;
- try{const x=await opcional('sinal');if(!papelSos)return;if(!x)return void await verSos();
+ try{const x=await opcional('sinal',comoSinal());if(!papelSos)return;if(!x)return void await verSos();
   if(x.p!=='dono'&&x.p!=='ativo'){desligarGps();return void await partir()}
   if(papelSos==='dono'){acender(x.v);arquivarSozinho()}
   if((x.s||null)!==(sinalSos||null)&&await verSos())sinalSos=x.s;
@@ -523,8 +523,8 @@ async function donoRegistros(){
 const opcao=(n,v,t,d,on)=>`<label><input type="radio" name="${n}" value="${v}" ${on?'checked':''}><span><b>${t}</b><small>${d}</small></span></label>`;
 function donoAjustes(){
  const e=D.empresa;
- tela.innerHTML=`<h1>Ajustes</h1><section class="cartao grupo"><div class="linha topo"><h2>Motoristas</h2><button class="ouro" data-a="convidar" data-v="motorista">Convidar</button></div>
- <div class="lista">${D.motoristas.filter(m=>m.status!=='excluido').map(m=>`<div class="linha"><div><b>${esc(m.nome)}</b><small>${esc(m.telefone)}</small>${m.documento?`<small>${m.documento.length===11?'CPF':'CNPJ'} ${esc(verDoc(m.documento))}</small>`:''}<small>${{ativo:'Ativo',pendente:'Aguardando aprovação',bloqueado:'Bloqueado'}[m.status]}</small></div><button data-a="motorista" data-id="${m.id}" data-v="${m.status==='ativo'?'bloqueado':'ativo'}" class="${m.status==='ativo'?'vermelho':'ouro'}">${{ativo:'Bloquear',pendente:'Aprovar',bloqueado:'Liberar'}[m.status]}</button><button data-a="excluirMot" data-id="${m.id}" aria-label="Excluir ${esc(m.nome)}">Excluir</button></div>`).join('')||'<p class="vazio">Nenhum motorista ainda.</p>'}</div></section>
+ tela.innerHTML=`<h1>Ajustes</h1><section class="cartao grupo"><div class="linha topo"><h2>Motoristas</h2><button class="ouro" data-a="convidar" data-v="motorista">Convidar</button></div>${demo||eu===undefined||eu?'':'<div class="linha tambem"><p class="suave">Você também faz ronda? Use o app nos dois modos, com este mesmo login.</p><button class="forte" data-a="tambem">Também sou motorista</button></div>'}
+ <div class="lista">${D.motoristas.filter(m=>m.status!=='excluido').map(m=>`<div class="linha"><div><b>${esc(m.nome)}${m.id===eu?.id?' (você)':''}</b><small>${esc(m.telefone)}</small>${m.documento?`<small>${m.documento.length===11?'CPF':'CNPJ'} ${esc(verDoc(m.documento))}</small>`:''}<small>${{ativo:'Ativo',pendente:'Aguardando aprovação',bloqueado:'Bloqueado'}[m.status]}</small></div><button data-a="motorista" data-id="${m.id}" data-v="${m.status==='ativo'?'bloqueado':'ativo'}" class="${m.status==='ativo'?'vermelho':'ouro'}">${{ativo:'Bloquear',pendente:'Aprovar',bloqueado:'Liberar'}[m.status]}</button><button data-a="excluirMot" data-id="${m.id}" aria-label="Excluir ${esc(m.nome)}">Excluir</button></div>`).join('')||'<p class="vazio">Nenhum motorista ainda.</p>'}</div></section>
  <section class="cartao grupo"><div class="linha topo"><h2>Setores</h2><button class="ouro" data-a="setor">Novo setor</button></div><div class="lista">${D.setores.map(s=>`<button class="item linha" data-a="setor" data-id="${s.id}"><div ${faixa(s.id)}><b>${esc(s.nome)}</b><small>${esc(motNome(s.motorista_id))}</small></div><span class="et">Editar</span></button>`).join('')}</div></section>
  ${e.rota_junta===undefined?'':`<section class="cartao grupo"><div class="linha topo"><h2>Rota</h2></div><form id="frota"><fieldset class="opcoes"><legend>Quando o motorista tem mais de um setor</legend>${opcao('junta','1','Tudo junto','Um botão só. O app vai para a casa mais perto, de qualquer setor dele.',e.rota_junta)}${opcao('junta','','Um setor por vez','O motorista escolhe o setor antes de iniciar.',!e.rota_junta)}</fieldset><fieldset class="opcoes"><legend>Quando termina a última casa</legend>${opcao('vaivem','','Volta para a primeira','Repete na mesma ordem: 1, 2, 3 e depois 1, 2, 3.',!e.rota_vaivem)}${opcao('vaivem','1','Vai e volta','Retorna pela casa anterior: 1, 2, 3 e depois 2, 1.',e.rota_vaivem)}</fieldset><button class="ouro">Salvar</button></form></section>`}
  <section class="cartao grupo g3"><div class="linha topo"><h2>Empresa</h2></div><form id="femp"><label>Nome<input name="nome" value="${esc(e.nome)}" minlength="2" maxlength="80" required></label>${e.documento?`<p class="suave">${e.documento.length===11?'CPF':'CNPJ'} ${esc(verDoc(e.documento))}</p>`:''}<label>Distância para marcar a casa por GPS (metros)<input name="raio" type="number" min="15" max="150" value="${e.raio_m}" required></label><label>Distância para a ronda manual (metros)<input name="man" type="number" min="30" max="500" value="${e.raio_manual_m??150}" required></label><label>Limite de pausa (minutos)<input name="lim" type="number" min="5" max="240" value="${e.limite_pausa_min}" required></label><button class="ouro">Salvar</button></form></section>${demo?'':'<button data-a="novaSenha">Trocar senha</button><button data-a="sair">Sair</button>'}`;
@@ -544,7 +544,7 @@ const A={
  fechar(){const m=!mapa||folha.contains($('#mapaPonto'));fechar();if(m&&D)return telaDono()},
  trocaLogin:b=>telaLogin(!!b.dataset.v),
  async esqueci(){const e=$('#login').email;if(!e.reportValidity())return;const r=await sb.auth.resetPasswordForEmail(e.value.trim(),{redirectTo:location.origin+location.pathname});if(r.error)throw Error('Não consegui enviar agora. Tente mais tarde.');avisar('Se houver uma conta, o link chega no e-mail.')},
- async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes da rota.')}desligarGps();desligarSos();try{const s=temPush()&&await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await rpc('remover_aparelho',{p_endereco:s.endpoint});await s.unsubscribe()}}catch{}await Arquivo.limpar(usuario.id).catch(()=>{});await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
+ async sair(){if(fila.length){await enviar();if(fila.length)throw Error('Há registros guardados no celular. Conecte à internet antes de sair.')}desligarGps();desligarSos();try{const s=temPush()&&await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await rpc('remover_aparelho',{p_endereco:s.endpoint});await s.unsubscribe()}}catch{}await Arquivo.limpar(usuario.id).catch(()=>{});eu=undefined;modoMot=false;clearInterval(cicloRota);barraModos();await sb.auth.signOut({scope:'local'});guarda.por('rota:'+usuario.id,null);guarda.por('perfil:'+usuario.id,null);guarda.por('usuario',null);usuario=null;R=D=null;telaLogin(false)},
  aqui:()=>seletor.aqui(),
  async recarregar(){await telaMotorista();avisar('Casas atualizadas')},
  iniciar(b){const um=b.dataset.id,ss=um?[um]:R.setores.map(s=>s.id);R.rota={id:uuid(),setor_id:ss[0],setores:ss,inicio:new Date().toISOString(),pausa:null,feitas:{},volta:1,volta_desde:null};dentro.clear();registrar({id:R.rota.id,tipo:'iniciar',setor_id:ss[0],...(um?{}:{todos:true}),em:R.rota.inicio});desenharMotorista();ligarGps()},
@@ -626,13 +626,16 @@ const A={
  async excluirCli3(b){await rpc('dono_excluir_cliente',{p_id:b.dataset.id});fechar();avisar('Cliente excluído');await telaDono()},
  async fechaCli(){fechar();await telaDono()},
  async desativar(b){if(!b.dataset.certo){b.dataset.certo=1;b.textContent='Toque de novo para confirmar';return}const c=D.clientes.find(x=>x.id===b.dataset.id);await rpc('dono_cliente',{p_id:c.id,p_nome:c.nome,p_telefone:c.telefone,p_endereco:c.endereco,p_lat:c.lat,p_lng:c.lng,p_setor:c.setor_id,p_status:'inativo',p_documento:null});fechar();avisar('Cliente desativado. O histórico continua guardado.');await telaDono()},
- async motorista(b){if(b.dataset.v==='bloqueado'&&!b.dataset.certo){b.dataset.certo=1;b.textContent='Confirmar';return avisar('Bloquear encerra a rota aberta e tira o motorista dos setores.')}await rpc('dono_motorista',{p_id:b.dataset.id,p_status:b.dataset.v});await telaDono()},
+ async motorista(b){if(b.dataset.v==='bloqueado'&&!b.dataset.certo){b.dataset.certo=1;b.textContent='Confirmar';return avisar('Bloquear encerra a rota aberta e tira o motorista dos setores.')}await rpc('dono_motorista',{p_id:b.dataset.id,p_status:b.dataset.v});await(b.dataset.id===eu?.id?iniciar():telaDono())},
  sos(){const at=alertas.find(a=>a.meu);if(at)return abrirSos(at.id);abrir(`<h2>Pedir ajuda à equipe</h2><p class="suave">O dono e todos os motoristas recebem sua mensagem e sua localização, mesmo se você estiver em pausa.</p><form id="fsos"><label>O que aconteceu?<textarea name="msg" rows="3" maxlength="300" required placeholder="Ex.: furou o pneu"></textarea></label><div class="fichas">${['Furou o pneu','Moto quebrou','Acidente','Preciso de apoio'].map(m=>`<button type="button" data-a="fraseSos" data-v="${m}">${m}</button>`).join('')}</div><button class="perigo grande">Enviar SOS</button></form><p class="suave"><small>Em emergência com risco de vida, ligue 190 (polícia), 192 (SAMU) ou 193 (bombeiros).</small></p>`);
   $('#fsos').onsubmit=e=>{e.preventDefault();const m=e.target.msg.value.trim();if(!m)return;e.target.querySelector('.perigo').disabled=true;onde().then(q=>{sosPendente={id:uuid(),mensagem:m,lat:q?.lat??null,lng:q?.lng??null};if(!demo)guarda.por('sos:'+usuario.id,sosPendente);fechar();return mandarSos()})}},
  fraseSos(b){const t=$('#fsos').msg;t.value=b.dataset.v;t.focus()},verSos:b=>abrirSos(b.dataset.id),
+ async modo(b){const v=b.dataset.v;if((v==='motorista')===modoMot)return;guarda.por('modo:'+usuario.id,v);scrollTo(0,0);await iniciar()},
+ tambem(){abrir('<h2>Também sou motorista</h2><form id="ftam"><label>Seu nome<input name="nome" minlength="2" maxlength="80" autocomplete="name" required></label><label>Telefone<input name="tel" type="tel" maxlength="30" autocomplete="tel" required></label><p class="suave">Depois, escolha em Setores quais são os seus. Os outros motoristas veem seu nome e telefone se você pedir SOS.</p><button class="ouro grande">Ativar</button></form>');
+  $('#ftam').onsubmit=e=>{e.preventDefault();const f=e.target;tentar(async()=>{await rpc('dono_tambem_motorista',{p_nome:f.nome.value,p_telefone:f.tel.value});fechar();avisar('Pronto. Agora escolha seus setores e troque de modo no topo.');await iniciar()},f.querySelector('.ouro'))}},
  excluirMot(b){const m=D.motoristas.find(x=>x.id===b.dataset.id);abrir(`<h2>Excluir ${esc(m.nome)}?</h2><p>Ele perde o acesso ao app, sai dos setores e a rota aberta é encerrada. Telefone e CPF são apagados.</p><p class="suave">As rondas já feitas continuam nos registros, com o nome dele. Se for só por um tempo, use Bloquear.</p><div class="dupla"><button data-a="fechar">Cancelar</button><button class="vermelho" data-a="excluirMot2" data-id="${m.id}">Continuar</button></div>`)},
  excluirMot2(b){const m=D.motoristas.find(x=>x.id===b.dataset.id);abrir(`<h2>Tem certeza?</h2><p>Excluir <b>${esc(m.nome)}</b> não tem como desfazer. Para voltar, ele precisa de um convite novo.</p><button class="vermelho grande" data-a="excluirMot3" data-id="${m.id}">Sim, excluir de vez</button><button class="grande" data-a="fechar">Não excluir</button>`)},
- async excluirMot3(b){await rpc('dono_excluir_motorista',{p_id:b.dataset.id});fechar();avisar('Motorista excluído');await telaDono()},
+ async excluirMot3(b){const meu=b.dataset.id===eu?.id;await rpc('dono_excluir_motorista',{p_id:b.dataset.id});fechar();avisar('Motorista excluído');await(meu?iniciar():telaDono())},
  async pasta(){await Arquivo.escolher(usuario.id);await donoRegistros()},
  async liberarPasta(){await Arquivo.liberar(usuario.id);await donoRegistros()},
  baixarReg(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Arquivo.planilha([...registrosVistos].reverse())],{type:'text/csv'}));a.download=`registros-ronda-${fReg.dias}-dias.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
@@ -653,16 +656,30 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&vigia!=nu
 
 // ───────── início ─────────
 let papel='dono';
-function limpar(){desligarSos();desligarMorador();clearInterval(ciclo);ciclo=null;desligarGps();mapa?.remove();mapa=null;nav.innerHTML='';fechar();document.body.classList.remove('noite')}
+function limpar(){desligarSos();desligarMorador();clearInterval(ciclo);ciclo=null;clearInterval(cicloRota);cicloRota=null;if(!emDobro())desligarGps();mapa?.remove();mapa=null;nav.innerHTML='';fechar();document.body.classList.remove('noite')}
+// ── dono que também faz ronda: um login, dois modos ──
+let eu,modoMot=false,cicloRota=null;
+const emDobro=()=>eu?.status==='ativo'&&!!R?.rota&&!R.rota.pausa,comoSinal=()=>modoMot?{p_como:'motorista'}:undefined;
+function barraModos(){$('#demo').innerHTML=eu?.status==='ativo'?`<div class="fichas" role="group" aria-label="Modo do app"><button data-a="modo" data-v="dono" class="${modoMot?'':'on'}">Painel do dono</button><button data-a="modo" data-v="motorista" class="${modoMot?'on':''}">Motorista${!modoMot&&emDobro()?' (rota andando)':''}</button></div>`:''}
+// No painel, a rota aberta continua marcando as casas.
+function rotaPorTras(){
+ clearInterval(cicloRota);cicloRota=null;if(modoMot||eu?.status!=='ativo')return;
+ if(!R){R=guarda.ler('rota:'+usuario.id);fila=guarda.ler(chave(),[])}if(!emDobro())return;
+ ligarGps();cicloRota=setInterval(()=>{if(!emDobro())return clearInterval(cicloRota);enviar();baterGps()},15000);
+}
 async function iniciar(){
  limpar();D=null;
  if(demo){$('#demo').innerHTML=`<p style="max-width:608px;margin:0 auto 4px"><small>Demonstração com dados inventados. Ver como:</small></p><div class="fichas">${[['dono','Dono'],['motorista','Motorista'],['cliente','Morador']].map(x=>`<button data-a="papel" data-v="${x[0]}" class="${papel===x[0]?'on':''}">${x[1]}</button>`).join('')}</div>`;await({dono:telaDono,motorista:telaMotorista,cliente:telaMorador})[papel]();if(papel!=='cliente')ligarSos(papel);return}
- if(!usuario)return telaLogin();
+ if(!usuario){eu=undefined;modoMot=false;barraModos();return telaLogin()}
  let p;try{p=await rpc('meu_perfil');guarda.por('perfil:'+usuario.id,p)}catch(e){p=e instanceof SemRede&&guarda.ler('perfil:'+usuario.id);if(!p)throw e}
  if(!p.papel){if(guarda.ler('fila:'+usuario.id)){fila=[];guarda.por('fila:'+usuario.id,null);guarda.por('rota:'+usuario.id,null)}return telaCadastro()}if(p.papel!=='cliente'||p.status!=='ativo')guarda.por('convite',null);
  if(p.falta_documento&&navigator.onLine)return telaDocumento(p);
  if(p.papel!=='dono'&&p.status!=='ativo'){tela.innerHTML=`<h1>${p.status==='pendente'?'Cadastro enviado':'Acesso desativado'}</h1><p>${p.status==='pendente'?'A empresa de ronda precisa aprovar seu cadastro.':'Fale com a empresa de ronda.'}</p><button class="ouro" data-a="tentarDeNovo">Verificar de novo</button><button data-a="sair">Sair</button>`;
   ciclo=setInterval(async()=>{if(document.hidden)return;const x=await opcional('sinal').catch(()=>null);if(x&&x.p!==p.status)partir()},15000);return}
+ eu=p.papel==='dono'?p.tambem:undefined;modoMot=eu?.status==='ativo'&&guarda.ler('modo:'+usuario.id)==='motorista';
+ if(p.papel==='dono'&&eu?.status!=='ativo'&&(R||fila.length)){desligarGps();R=null;fila=[];guarda.por('fila:'+usuario.id,null);guarda.por('rota:'+usuario.id,null)}
+ if(modoMot){barraModos();ligarSos('motorista');return telaMotorista()}
+ rotaPorTras();barraModos();
  if(p.papel!=='cliente')ligarSos(p.papel);
  return({dono:telaDono,motorista:telaMotorista,cliente:telaMorador})[p.papel]();
 }
